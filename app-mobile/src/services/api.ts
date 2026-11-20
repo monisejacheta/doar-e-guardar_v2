@@ -1,5 +1,7 @@
 // app-mobile/src/services/api.ts
-export const API_BASE_URL = 'https://zqc7b27zwivnfyczo5kedb3vta0evazc.lambda-url.us-east-2.on.aws';
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL?.trim() ||
+  'https://zqc7b27zwivnfyczo5kedb3vta0evazc.lambda-url.us-east-2.on.aws';
 
 interface RequisicaoHttpOptions {
   metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE';

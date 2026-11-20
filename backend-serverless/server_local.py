@@ -1,6 +1,27 @@
 # backend-serverless/server_local.py
 import json
+import os
+from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
+
+
+def _carregar_env_local() -> None:
+    caminho_env = Path(__file__).resolve().parent / ".env"
+    if not caminho_env.exists():
+        return
+    for linha in caminho_env.read_text(encoding="utf-8").splitlines():
+        limpa = linha.strip()
+        if not limpa or limpa.startswith("#") or "=" not in limpa:
+            continue
+        chave, valor = limpa.split("=", 1)
+        chave = chave.strip()
+        valor = valor.strip().strip('"').strip("'")
+        if chave and chave not in os.environ:
+            os.environ[chave] = valor
+
+
+_carregar_env_local()
+
 from src.handlers.auth_handler import lambda_handler as auth_handler
 from src.handlers.estoque_handler import lambda_handler as estoque_handler
 from src.handlers.movimentacao_handler import lambda_handler as movimentacao_handler

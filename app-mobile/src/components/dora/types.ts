@@ -19,12 +19,24 @@ export interface MensagemChat {
   predicoes?: PredicaoProdutoML[];
   atalho?: AtalhoNavegacaoDora;
   sugestoesContinuacao?: string[];
+  provedorIa?: string;
+}
+
+export interface PerguntaRapidaItem {
+  id: string;
+  rotulo: string;
+  pergunta: string;
+  icone: string;
 }
 
 export interface CoresChatDora {
-  cabecalho: string;
-  canvas: string;
+  cabecalhoBg: string;
+  cabecalhoBorda: string;
+  cabecalhoTitulo: string;
+  cabecalhoSubtitulo: string;
+  cabecalhoIcone: string;
   divisorBg: string;
+  divisorBorda: string;
   divisorTexto: string;
   balaoDoraBg: string;
   balaoDoraBorda: string;
@@ -37,40 +49,46 @@ export interface CoresChatDora {
   cardInternoBg: string;
   cardInternoBorda: string;
   itemPredicaoBg: string;
-  chipSugestaoBg: string;
-  chipSugestaoBorda: string;
-  chipSugestaoTexto: string;
   composerDockBg: string;
+  composerInputBg: string;
+  fabBg: string;
+  fabBorda: string;
+  fabTexto: string;
   modalFalaBg: string;
   modalFalaBorda: string;
 }
 
 export const criarCoresChatDora = (theme: ThemeColors, mode: ModoTemaChat): CoresChatDora => {
-  const modoEscuroOuContraste = mode === 'dark' || mode === 'high-contrast';
+  const modoEscuro = mode === 'dark';
   const ehContraste = mode === 'high-contrast';
 
   return {
-    cabecalho: ehContraste ? theme.surface : '#1E3A8A',
-    canvas: 'transparent',
-    divisorBg: modoEscuroOuContraste ? theme.surface : 'rgba(30, 58, 138, 0.10)',
-    divisorTexto: ehContraste ? theme.accent : modoEscuroOuContraste ? '#93C5FD' : '#1E3A8A',
+    cabecalhoBg: theme.surface,
+    cabecalhoBorda: theme.border,
+    cabecalhoTitulo: ehContraste ? theme.accent : theme.primary,
+    cabecalhoSubtitulo: theme.subtext,
+    cabecalhoIcone: ehContraste ? theme.accent : theme.primary,
+    divisorBg: theme.surface,
+    divisorBorda: theme.border,
+    divisorTexto: theme.subtext,
     balaoDoraBg: theme.surface,
-    balaoDoraBorda: modoEscuroOuContraste ? theme.border : '#E2E8F0',
-    balaoUsuarioBg: ehContraste ? '#003300' : modoEscuroOuContraste ? '#064E3B' : '#DCF8C6',
-    balaoUsuarioBorda: modoEscuroOuContraste ? '#10B981' : '#B7E89E',
-    balaoUsuarioTexto: modoEscuroOuContraste ? '#FFFFFF' : '#111827',
-    horarioUsuario: modoEscuroOuContraste ? '#D1FAE5' : '#4B5563',
-    tituloBloco: ehContraste ? theme.accent : modoEscuroOuContraste ? '#93C5FD' : '#1E3A8A',
-    subtituloBloco: ehContraste ? '#34D399' : modoEscuroOuContraste ? '#34D399' : '#047857',
-    cardInternoBg: modoEscuroOuContraste ? theme.background : '#F8FAFC',
-    cardInternoBorda: modoEscuroOuContraste ? theme.border : '#1E3A8A35',
+    balaoDoraBorda: theme.border,
+    balaoUsuarioBg: theme.primary,
+    balaoUsuarioBorda: ehContraste ? theme.border : theme.primary,
+    balaoUsuarioTexto: '#FFFFFF',
+    horarioUsuario: 'rgba(255, 255, 255, 0.82)',
+    tituloBloco: ehContraste ? theme.accent : theme.primary,
+    subtituloBloco: ehContraste || modoEscuro ? '#34D399' : '#059669',
+    cardInternoBg: theme.background,
+    cardInternoBorda: theme.border,
     itemPredicaoBg: theme.surface,
-    chipSugestaoBg: theme.surface,
-    chipSugestaoBorda: modoEscuroOuContraste ? theme.primary : '#1E3A8A55',
-    chipSugestaoTexto: ehContraste ? theme.accent : modoEscuroOuContraste ? '#93C5FD' : '#1E3A8A',
-    composerDockBg: ehContraste ? theme.surface : modoEscuroOuContraste ? '#0F172A' : '#F0F2F5',
-    modalFalaBg: modoEscuroOuContraste ? theme.background : '#F0FDF4',
-    modalFalaBorda: modoEscuroOuContraste ? theme.border : '#BBF7D0',
+    composerDockBg: theme.surface,
+    composerInputBg: theme.background,
+    fabBg: theme.surface,
+    fabBorda: theme.border,
+    fabTexto: ehContraste ? theme.accent : theme.primary,
+    modalFalaBg: ehContraste || modoEscuro ? theme.background : '#F0FDF4',
+    modalFalaBorda: ehContraste || modoEscuro ? theme.border : '#BBF7D0',
   };
 };
 
@@ -79,30 +97,52 @@ export const obterHorarioAtual = (): string => {
   return `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
 };
 
+export const PERGUNTAS_RAPIDAS_PADRAO: PerguntaRapidaItem[] = [
+  {
+    id: 'receita-web',
+    rotulo: 'Sugerir receita real da internet',
+    pergunta: 'Me sugere uma receita real da internet com os alimentos que temos no estoque?',
+    icone: 'book-open',
+  },
+  {
+    id: 'previsao-ml',
+    rotulo: 'Previsão de consumo e desperdício',
+    pergunta: 'Qual a previsão de consumo e risco de desperdício do estoque?',
+    icone: 'trending-up',
+  },
+  {
+    id: 'validades',
+    rotulo: 'Alimentos perto do vencimento',
+    pergunta: 'Quais produtos vencem nos próximos dias?',
+    icone: 'clock',
+  },
+  {
+    id: 'estoque-prateleiras',
+    rotulo: 'Resumo do estoque e prateleiras',
+    pergunta: 'Como está o nosso estoque hoje e o que temos em cada prateleira?',
+    icone: 'layers',
+  },
+  {
+    id: 'ajuda-app',
+    rotulo: 'Como usar as funções do app',
+    pergunta: 'Me explica como funcionam as telas e recursos do aplicativo.',
+    icone: 'compass',
+  },
+];
+
 export const criarMensagemBoasVindas = (sufixo = 'inicial'): MensagemChat => ({
   id: `msg-boas-vindas-${sufixo}`,
   autor: 'dora',
   horario: obterHorarioAtual(),
   texto:
     `# Olá! Eu sou a Dora\n` +
-    `## Assistente de Estoque • Casa da Criança\n` +
-    `• **Receitas reais:** Sugiro preparos com ingredientes compatíveis do estoque.\n` +
-    `• **Previsão de consumo:** Calculo a duração estimada de cada alimento.\n` +
-    `• **Avisos de validade:** Indico o que precisa ser usado primeiro.\n` +
-    `• **Localização:** Mostro exatamente em qual prateleira cada lote está.`,
+    `## Assistente Inteligente • Casa da Criança\n` +
+    `• **Conversa livre:** Pergunte sobre qualquer produto, lote, prateleira ou função do aplicativo.\n` +
+    `• **Machine Learning:** Analiso ritmo de consumo, autonomia e risco de desperdício.\n` +
+    `• **Receitas reais da internet:** Busco receitas na web usando o que já temos no estoque.`,
   sugestoesContinuacao: [
-    '🍲 Me sugere uma receita?',
-    '📈 Como está nosso estoque?',
-    '⏰ O que vence nos próximos dias?',
-    '📦 O que temos nas prateleiras?',
-    '🧭 Como uso o aplicativo?',
+    'Me sugere uma receita real da internet com o estoque?',
+    'Qual a previsão de consumo do estoque?',
+    'O que vence nos próximos dias?',
   ],
 });
-
-export const COMANDOS_VOZ_RAPIDOS = [
-  '🍲 Me sugere uma receita com o que temos?',
-  '📈 Previsão de quando vão acabar os alimentos',
-  '⏰ Quais produtos vencem primeiro?',
-  '📦 O que está guardado nas prateleiras?',
-  '🧭 Como cadastro uma entrada no estoque?',
-];

@@ -10,13 +10,20 @@ interface DoraStructuredTextProps {
   coresChat: CoresChatDora;
 }
 
-const renderizarTrechosNegrito = (texto: string, corTexto: string) => {
-  const partes = texto.split(/(\*\*.*?\*\*)/g);
+const renderizarTrechosFormatados = (texto: string, corTexto: string) => {
+  const partes = texto.split(/(\*\*.*?\*\*|`.*?`)/g);
   return partes.map((trecho, idx) => {
-    if (trecho.startsWith('**') && trecho.endsWith('**')) {
+    if (trecho.startsWith('**') && trecho.endsWith('**') && trecho.length > 4) {
       return (
         <Text key={idx} style={{ fontWeight: '800', color: corTexto }}>
           {trecho.slice(2, -2)}
+        </Text>
+      );
+    }
+    if (trecho.startsWith('`') && trecho.endsWith('`') && trecho.length > 2) {
+      return (
+        <Text key={idx} style={{ fontWeight: '800', color: corTexto }}>
+          {trecho.slice(1, -1)}
         </Text>
       );
     }
@@ -29,18 +36,18 @@ const renderizarTrechosNegrito = (texto: string, corTexto: string) => {
 };
 
 /**
- * Renderiza títulos (#), subtítulos (##) e tópicos em bullet points (• / -)
- * garantindo leitura escaneável estilo mensageria sem blocos de texto corrido.
+ * Renderiza títulos (#, ##, ###), listas numeradas (1. ) e tópicos (• / - / *)
+ * mantendo leitura natural, limpa e acessível.
  */
 export function DoraStructuredText({ texto, corBase, coresChat }: DoraStructuredTextProps) {
-  const { tokens, fontScale } = useAppTheme();
+  const { theme, tokens, fontScale } = useAppTheme();
   const linhas = texto
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
 
   return (
-    <View style={{ gap: 2 }}>
+    <View style={{ gap: 3 }}>
       {linhas.map((linha, idx) => {
         if (linha.startsWith('# ')) {
           return (
@@ -59,7 +66,8 @@ export function DoraStructuredText({ texto, corBase, coresChat }: DoraStructured
           );
         }
 
-        if (linha.startsWith('## ')) {
+        if (linha.startsWith('## ') || linha.startsWith('### ')) {
+          const conteudoSub = linha.startsWith('### ') ? linha.slice(4) : linha.slice(3);
           return (
             <Text
               key={idx}
@@ -71,16 +79,17 @@ export function DoraStructuredText({ texto, corBase, coresChat }: DoraStructured
                 },
               ]}
             >
-              {linha.slice(3)}
+              {conteudoSub}
             </Text>
           );
         }
 
-        const ehBullet = linha.startsWith('• ') || linha.startsWith('- ');
+        const ehBullet =
+          linha.startsWith('• ') || linha.startsWith('- ') || linha.startsWith('* ');
         if (ehBullet) {
           return (
             <View key={idx} style={estilosDora.linhaTopico}>
-              <View style={[estilosDora.marcadorTopico, { backgroundColor: '#10B981' }]} />
+              <View style={[estilosDora.marcadorTopico, { backgroundColor: theme.secondary }]} />
               <Text
                 style={[
                   estilosDora.textoMensagem,
@@ -91,7 +100,37 @@ export function DoraStructuredText({ texto, corBase, coresChat }: DoraStructured
                   },
                 ]}
               >
-                {renderizarTrechosNegrito(linha.slice(2), corBase)}
+                {renderizarTrechosFormatados(linha.slice(2), corBase)}
+              </Text>
+            </View>
+          );
+        }
+
+        const matchNumerado = linha.match(/^(\d+[.)])\s+(.*)$/);
+        if (matchNumerado) {
+          return (
+            <View key={idx} style={estilosDora.linhaTopico}>
+              <Text
+                style={{
+                  color: coresChat.tituloBloco,
+                  fontWeight: '800',
+                  fontSize: tokens.typography.fontSize.sm * fontScale,
+                  minWidth: 18,
+                }}
+              >
+                {matchNumerado[1]}
+              </Text>
+              <Text
+                style={[
+                  estilosDora.textoMensagem,
+                  {
+                    flex: 1,
+                    color: corBase,
+                    fontSize: tokens.typography.fontSize.sm * fontScale,
+                  },
+                ]}
+              >
+                {renderizarTrechosFormatados(matchNumerado[2], corBase)}
               </Text>
             </View>
           );
@@ -108,7 +147,7 @@ export function DoraStructuredText({ texto, corBase, coresChat }: DoraStructured
               },
             ]}
           >
-            {renderizarTrechosNegrito(linha, corBase)}
+            {renderizarTrechosFormatados(linha, corBase)}
           </Text>
         );
       })}

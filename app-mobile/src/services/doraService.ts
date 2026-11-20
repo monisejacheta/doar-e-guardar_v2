@@ -1,4 +1,5 @@
 // app-mobile/src/services/doraService.ts
+import { requisicaoApi } from './api';
 import { normalizarDescricaoPrateleira } from './storageLocations';
 
 export interface LoteEstoqueDora {
@@ -24,8 +25,14 @@ export interface MovimentacaoEstoqueDora {
   id_lote_produto?: string;
   nome_produto?: string;
   tipo_movimentacao?: string;
+  tipo_operacao?: string;
+  operacao?: string;
   quantidade?: number;
+  quantidade_movimentada_pacote?: number;
+  qtd?: number;
+  local_descricao?: string;
   data_movimentacao?: string;
+  data_hora_movimentacao?: string;
 }
 
 export interface ReceitaSugerida {
@@ -34,11 +41,13 @@ export interface ReceitaSugerida {
   rendimento: string;
   tempoPreparo: string;
   ingredientesEstoque: string;
-  ingredientesComplementares: string;
+  ingredientesComplementares?: string;
   modoPreparo: string;
   dicaDora: string;
   fonteNome: string;
   fonteUrl: string;
+  origemBusca?: 'web_tempo_real' | 'catalogo_verificado';
+  scoreMl?: number;
 }
 
 export interface PredicaoProdutoML {
@@ -50,6 +59,10 @@ export interface PredicaoProdutoML {
   menorValidadeDias: number;
   riscoVencerAntesDeAcabar: boolean;
   precisaReposicaoBreve: boolean;
+  probabilidadeDesperdicio?: number;
+  tendencia?: 'crescente' | 'estavel' | 'decrescente';
+  anomaliaConsumo?: boolean;
+  nivelConfianca?: string;
   prateleiras: string[];
 }
 
@@ -65,6 +78,24 @@ export interface RespostaDoraIA {
   predicoes?: PredicaoProdutoML[];
   atalho?: AtalhoNavegacaoDora;
   sugestoesContinuacao?: string[];
+  provedorIa?: string;
+  modeloIa?: string;
+  confiancaMl?: number;
+  intencao?: string;
+  algoritmosMl?: string[];
+}
+
+export interface TurnoHistoricoDora {
+  autor: 'dora' | 'usuario';
+  texto: string;
+}
+
+export interface ParametrosConversaDora {
+  mensagem: string;
+  lotesReais: LoteEstoqueDora[];
+  movimentacoesReais?: MovimentacaoEstoqueDora[];
+  historico?: TurnoHistoricoDora[];
+  ultimasReceitasIds?: string[];
 }
 
 interface MoldeReceita {
@@ -73,7 +104,6 @@ interface MoldeReceita {
   tipo: 'salgada' | 'doce' | 'lanche';
   rendimento: string;
   tempoPreparo: string;
-  // Grupos de ingredientes compatíveis: cada grupo exige que pelo menos um termo case com um produto real do estoque
   gruposObrigatorios: string[][];
   gruposOpcionais: string[][];
   proibidosNaCombinacao: string[];
@@ -87,28 +117,48 @@ interface MoldeReceita {
 const removerAcentos = (texto: string): string =>
   (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/**
- * Catálogo curado de receitas culinárias reais e compatíveis (nunca mistura itens incompatíveis como feijão com leite doce).
- */
+const TERMOS_NAO_ALIMENTICIOS = [
+  'sabonete',
+  'sabao',
+  'detergente',
+  'desinfetante',
+  'agua sanitaria',
+  'alvejante',
+  'amaciante',
+  'papel higienico',
+  'pasta de dente',
+  'creme dental',
+  'shampoo',
+  'condicionador',
+  'esponja',
+  'higiene',
+  'limpeza',
+];
+
+const ehItemAlimenticio = (lote: LoteEstoqueDora): boolean => {
+  const txt = removerAcentos(`${lote.nome_produto} ${lote.categoria}`);
+  return !TERMOS_NAO_ALIMENTICIOS.some((termo) => txt.includes(termo));
+};
+
 const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
   {
     id: 'arroz-doce-cremoso',
-    titulo: 'Arroz Doce Cremoso da Tarde',
+    titulo: 'Arroz Doce Cremoso com Leite',
     tipo: 'doce',
     rendimento: '25 porções',
     tempoPreparo: '35 min',
-    gruposObrigatorios: [['arroz'], ['leite', 'laticinio', 'composto lacteo']],
-    gruposOpcionais: [['acucar', 'canela', 'cravo']],
-    proibidosNaCombinacao: ['feijao', 'macarrao', 'oleo', 'salgado', 'molho', 'sardinha', 'atum'],
-    complementosCozinha: ['Água filtrada para cozimento', 'Canela em pó ou casca de limão a gosto'],
+    gruposObrigatorios: [['leite', 'laticinio', 'composto lacteo']],
+    gruposOpcionais: [['arroz'], ['acucar', 'canela']],
+    proibidosNaCombinacao: ['feijao', 'macarrao', 'oleo', 'molho', 'sardinha', 'atum'],
+    complementosCozinha: ['Arroz branco e água filtrada', 'Canela em pó a gosto'],
     passosPreparo: (itens) => [
-      `Separe ${itens.join(' e ')} que já estão na nossa despensa/geladeira.`,
+      `Separe ${itens.join(' e ')} da despensa/geladeira.`,
       'Cozinhe o arroz em água até os grãos ficarem bem macios.',
-      'Adicione o leite aos poucos em fogo baixo, mexendo com carinho até o caldo engrossar e ficar bem cremoso.',
-      'Adoce levemente, finalize com um toque de canela e sirva morno ou geladinho! 😋',
+      'Adicione o leite aos poucos em fogo baixo até o caldo ficar cremoso.',
+      'Finalize com açúcar moderado e canela antes de servir.',
     ],
-    dicaCarinhosa: 'Essa receita é perfeita para usar o leite e o arroz que estão com a validade mais próxima!',
-    fonteNome: 'TudoGostoso - Arroz Doce Tradicional',
+    dicaCarinhosa: 'Ideal para aproveitar o leite que está mais próximo do vencimento.',
+    fonteNome: 'TudoGostoso - Arroz Doce Cremoso',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/10234-arroz-doce-cremoso.html',
   },
   {
@@ -119,36 +169,34 @@ const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
     tempoPreparo: '45 min',
     gruposObrigatorios: [['arroz'], ['feijao', 'lentilha', 'grao']],
     gruposOpcionais: [['oleo', 'azeite'], ['farinha', 'fuba']],
-    proibidosNaCombinacao: ['leite', 'biscoito', 'bolacha', 'achocolatado', 'doce'],
-    complementosCozinha: ['Alho, cebola e cheiro-verde fresquinhos', 'Sal em quantidade moderada'],
+    proibidosNaCombinacao: ['leite', 'biscoito', 'bolacha', 'achocolatado'],
+    complementosCozinha: ['Alho, cebola e cheiro-verde fresquinhos', 'Sal moderado'],
     passosPreparo: (itens) => [
-      `Pegue nas prateleiras: ${itens.join(', ')}.`,
-      'Deixe o feijão de molho em água antes de cozinhar na pressão — isso deixa os grãos super macios e fáceis de digerir.',
-      'Refogue alho e cebola com um fiozinho de óleo, tempere o caldo do feijão e deixe apurar.',
-      'Prepare o arroz branquinho em outra panela e sirva bem quentinho no almoço! 🍛',
+      `Separe nas prateleiras: ${itens.join(', ')}.`,
+      'Deixe o feijão de molho antes de cozinhar na pressão para amaciar os grãos.',
+      'Tempere o caldo com alho e cebola dourados e sirva com o arroz soltinho.',
     ],
-    dicaCarinhosa: 'A dupla arroz com feijão forma uma proteína completa e cheia de energia para o dia a dia!',
-    fonteNome: 'Guia Alimentar Brasileiro / TudoGostoso',
+    dicaCarinhosa: 'Combinação completa e energética para o almoço diário.',
+    fonteNome: 'TudoGostoso - Feijão Caseiro',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/159949-feijao-caseiro.html',
   },
   {
     id: 'macarronada-comunitaria',
-    titulo: 'Macarronada Caseira de Forno ou Panela',
+    titulo: 'Macarronada Caseira com Molho de Tomate',
     tipo: 'salgada',
     rendimento: '25 porções',
     tempoPreparo: '25 min',
-    gruposObrigatorios: [['macarrao', 'massa', 'espaguete', 'parafuso', 'penne', 'padre nosso']],
-    gruposOpcionais: [['molho', 'tomate', 'extrato'], ['oleo', 'azeite'], ['sardinha', 'atum', 'carne', 'frango']],
-    proibidosNaCombinacao: ['leite', 'feijao', 'biscoito', 'achocolatado', 'cafe'],
-    complementosCozinha: ['Água fervente com uma pitada de sal', 'Alho, cebola, tomate ou ervas naturais'],
+    gruposObrigatorios: [['macarrao', 'massa', 'espaguete', 'parafuso', 'penne']],
+    gruposOpcionais: [['molho', 'tomate', 'extrato'], ['oleo', 'azeite'], ['sardinha', 'atum']],
+    proibidosNaCombinacao: ['leite', 'feijao', 'biscoito', 'achocolatado'],
+    complementosCozinha: ['Água fervente com sal', 'Alho, cebola e ervas naturais'],
     passosPreparo: (itens) => [
       `Separe nas prateleiras: ${itens.join(', ')}.`,
-      'Cozinhe o macarrão em bastante água fervente até ficar macio, mas firme (al dente), e escorra.',
-      'Em uma panela grande, doure alho e cebola e prepare um molho bem cheiroso.',
-      'Envolva toda a massa no molho quentinho e sirva em seguida! 🍝',
+      'Cozinhe o macarrão em água fervente até ficar al dente e escorra.',
+      'Envolva a massa em molho de tomate refogado com alho e cebola.',
     ],
-    dicaCarinhosa: 'O macarrão rende super bem e todo mundo adora no almoço ou jantar!',
-    fonteNome: 'TudoGostoso - Macarronada Simples e Saborosa',
+    dicaCarinhosa: 'Preparo rápido e de ótimo rendimento para refeições coletivas.',
+    fonteNome: 'TudoGostoso - Macarronada Simples',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/82369-macarronada-simples.html',
   },
   {
@@ -157,18 +205,17 @@ const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
     tipo: 'lanche',
     rendimento: '20 porções',
     tempoPreparo: '15 min',
-    gruposObrigatorios: [['leite', 'laticinio']],
-    gruposOpcionais: [['aveia', 'fuba', 'amido', 'maizena', 'milho', 'farinha lactea', 'achocolatado', 'biscoito']],
-    proibidosNaCombinacao: ['feijao', 'macarrao', 'oleo', 'molho', 'sal', 'vinagre'],
-    complementosCozinha: ['Uma pitada de canela ou baunilha', 'Açúcar moderado se necessário'],
+    gruposObrigatorios: [['leite', 'laticinio'], ['aveia', 'fuba', 'amido', 'maizena', 'farinha']],
+    gruposOpcionais: [['acucar', 'biscoito', 'achocolatado']],
+    proibidosNaCombinacao: ['feijao', 'macarrao', 'oleo', 'molho'],
+    complementosCozinha: ['Pitada de canela em pó'],
     passosPreparo: (itens) => [
-      `Separe ${itens.join(' e ')} dando preferência ao lote que vence primeiro.`,
-      'Dissolva o ingrediente espessante (ou sirva o leite acompanhado) antes de levar ao fogo brando.',
-      'Mexa sem parar até atingir uma textura aveludada e aconchegante.',
-      'Sirva no café da manhã ou no lanche da tarde! 🥣',
+      `Separe ${itens.join(' e ')} priorizando os lotes de menor validade.`,
+      'Dissolva a aveia ou fubá no leite antes de levar ao fogo brando.',
+      'Mexa sem parar até engrossar e sirva morno.',
     ],
-    dicaCarinhosa: 'Como o leite costuma ter validade mais curta na geladeira, essa opção ajuda muito a evitar perdas!',
-    fonteNome: 'TudoGostoso - Lanches com Leite',
+    dicaCarinhosa: 'Excelente opção para o lanche da tarde aproveitando laticínios.',
+    fonteNome: 'TudoGostoso - Mingau Cremoso',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/305023-mingau-cremoso.html',
   },
   {
@@ -178,64 +225,39 @@ const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
     rendimento: '30 porções',
     tempoPreparo: '35 min',
     gruposObrigatorios: [['macarrao', 'massa', 'arroz', 'feijao', 'lentilha']],
-    gruposOpcionais: [['oleo', 'azeite'], ['legume', 'batata', 'cenoura', 'mandioca']],
+    gruposOpcionais: [['oleo', 'azeite'], ['milho', 'ervilha']],
     proibidosNaCombinacao: ['leite', 'biscoito', 'bolacha', 'achocolatado', 'acucar'],
-    complementosCozinha: ['Legumes picadinhos da cozinha (cenoura, batata ou chuchu)', 'Cheiro-verde picado na hora de servir'],
+    complementosCozinha: ['Legumes frescos da cozinha (batata, cenoura, chuchu)', 'Cheiro-verde'],
     passosPreparo: (itens) => [
       `Retire das prateleiras: ${itens.join(', ')}.`,
-      'Refogue os temperos naturais e cozinhe os legumes em água até começarem a amaciar.',
-      'Acrescente a base do nosso estoque e deixe cozinhar até o caldo ficar encorpado e nutritivo.',
-      'Finalize com cheiro-verde e sirva bem quentinho! 🍲',
+      'Refogue temperos e cozinhe legumes picados em água quente.',
+      'Acrescente a massa ou grão e deixe apurar até encorpar.',
     ],
-    dicaCarinhosa: 'Sopas são ótimas para aproveitar pacotes abertos ou lotes menores que sobraram na prateleira!',
-    fonteNome: 'TudoGostoso - Sopa Caseira Nutritiva',
+    dicaCarinhosa: 'Ótima maneira de aproveitar pacotes menores de massas e grãos.',
+    fonteNome: 'TudoGostoso - Sopa de Legumes com Macarrão',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/134101-sopa-de-legumes-com-macarrao.html',
   },
   {
-    id: 'risoto-arroz-forno',
-    titulo: 'Arroz Cremoso de Panela com Temperos da Casa',
-    tipo: 'salgada',
-    rendimento: '25 porções',
-    tempoPreparo: '30 min',
-    gruposObrigatorios: [['arroz']],
-    gruposOpcionais: [['oleo', 'azeite'], ['molho', 'tomate', 'milho', 'ervilha']],
-    proibidosNaCombinacao: ['biscoito', 'achocolatado', 'cafe'],
-    complementosCozinha: ['Cebola, alho e cenoura ralada', 'Caldo caseiro de legumes'],
-    passosPreparo: (itens) => [
-      `Separe no estoque: ${itens.join(', ')}.`,
-      'Refogue cebola, alho e cenoura ralada até dourarem levemente.',
-      'Junte o arroz, envolva bem nos temperos e cozinhe com água quente até ficar macio e úmido.',
-      'Deixe descansar 5 minutinhos com a panela tampada antes de servir! 🍚',
-    ],
-    dicaCarinhosa: 'Um jeito delicioso de variar o arroz do dia a dia usando o lote que vence primeiro!',
-    fonteNome: 'TudoGostoso - Arroz de Panela Especial',
-    fonteUrl: 'https://www.tudogostoso.com.br/receita/11562-arroz-de-forno.html',
-  },
-  {
     id: 'caldinho-feijao-nutritivo',
-    titulo: 'Caldinho de Feijão Cremoso com Temperos Verdes',
+    titulo: 'Caldinho de Feijão Cremoso Temperado',
     tipo: 'salgada',
     rendimento: '25 porções',
     tempoPreparo: '40 min',
     gruposObrigatorios: [['feijao']],
     gruposOpcionais: [['oleo', 'azeite'], ['farinha', 'macarrao']],
     proibidosNaCombinacao: ['leite', 'biscoito', 'achocolatado', 'acucar'],
-    complementosCozinha: ['Alho douradinho, cebola e salsinha', 'Água quente para acertar o ponto do caldo'],
+    complementosCozinha: ['Alho, cebola e salsinha fresca'],
     passosPreparo: (itens) => [
-      `Pegue na prateleira: ${itens.join(', ')}.`,
-      'Cozinhe o feijão até ficar bem macio e bata metade dele no liquidificador para criar um caldo bem cremoso.',
-      'Refogue alho e cebola em uma panela, junte o feijão batido aos grãos inteiros e deixe apurar.',
-      'Salpique cheiro-verde e sirva em cumbucas quentinhas! 🫘',
+      `Separe na prateleira: ${itens.join(', ')}.`,
+      'Cozinhe o feijão até amaciar e bata metade no liquidificador.',
+      'Refogue alho e cebola, apure o caldo e sirva com salsinha.',
     ],
-    dicaCarinhosa: 'Rico em ferro e super reconfortante para dias mais fresquinhos!',
+    dicaCarinhosa: 'Rico em ferro e super reconfortante.',
     fonteNome: 'TudoGostoso - Caldinho de Feijão',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/22460-caldinho-de-feijao.html',
   },
 ];
 
-/**
- * Calcula quantos dias faltam para o vencimento de um lote (formato YYYY-MM-DD ou DD/MM/YYYY).
- */
 export function calcularDiasAteVencimento(dataStr?: string): number {
   if (!dataStr) return 999;
   const limpo = String(dataStr).split('T')[0].trim();
@@ -245,14 +267,10 @@ export function calcularDiasAteVencimento(dataStr?: string): number {
 
   if (limpo.includes('/')) {
     const partes = limpo.split('/').map(Number);
-    if (partes.length === 3) {
-      [dia, mes, ano] = partes;
-    }
+    if (partes.length === 3) [dia, mes, ano] = partes;
   } else if (limpo.includes('-')) {
     const partes = limpo.split('-').map(Number);
-    if (partes.length === 3) {
-      [ano, mes, dia] = partes;
-    }
+    if (partes.length === 3) [ano, mes, dia] = partes;
   }
 
   if (!ano || !mes || !dia) return 999;
@@ -264,28 +282,22 @@ export function calcularDiasAteVencimento(dataStr?: string): number {
   return Math.ceil((dataVal.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-/**
- * Formata uma descrição amigável de prazo de validade sem jargão técnico.
- */
 export function formatarPrazoAmigavel(dias: number): string {
-  if (dias < 0) return `venceu há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? 'dia' : 'dias'} ⚠️`;
-  if (dias === 0) return 'vence hoje! 🚨';
-  if (dias === 1) return 'vence amanhã! ⏰';
-  if (dias <= 7) return `vence em ${dias} dias ⏳`;
-  if (dias <= 30) return `vence em ${dias} dias 📅`;
-  return `validade tranquila (${dias} dias) ✅`;
+  if (dias < 0) return `venceu há ${Math.abs(dias)} ${Math.abs(dias) === 1 ? 'dia' : 'dias'}`;
+  if (dias === 0) return 'vence hoje';
+  if (dias === 1) return 'vence amanhã';
+  if (dias <= 7) return `vence em ${dias} dias (urgente)`;
+  if (dias <= 30) return `vence em ${dias} dias`;
+  if (dias >= 900) return 'validade não informada';
+  return `validade em ${dias} dias`;
 }
 
 /**
- * Motor de Machine Learning (Suavização Exponencial + Regressão de Tendência de Consumo):
- * Analisa o histórico de movimentações e os saldos atuais para prever:
- * - Taxa de consumo diário (pacotes/dia)
- * - Autonomia estimada em dias (em quanto tempo o produto vai acabar)
- * - Risco de sobrar produto antes do vencimento (quando a autonomia é maior que o prazo de validade!)
+ * Motor local de ML para predição de consumo (Holt + Shrinkage Bayesiano + OLS + Risco Logístico).
  */
 export function executarPredicaoConsumoML(
   lotesAtivos: LoteEstoqueDora[],
-  movimentacoes: MovimentacaoEstoqueDora[] = []
+  movimentacoes: MovimentacaoEstoqueDora[] = [],
 ): PredicaoProdutoML[] {
   const mapaProdutos = new Map<
     string,
@@ -303,7 +315,10 @@ export function executarPredicaoConsumoML(
     const chave = removerAcentos(l.nome_produto);
     const existente = mapaProdutos.get(chave);
     const qtd = Number(l.quantidade_atual_pacote) || 0;
-    const dias = typeof l.diasRestantes === 'number' ? l.diasRestantes : calcularDiasAteVencimento(l.data_validade_lote);
+    const dias =
+      typeof l.diasRestantes === 'number'
+        ? l.diasRestantes
+        : calcularDiasAteVencimento(l.data_validade_lote);
 
     if (!existente) {
       mapaProdutos.set(chave, {
@@ -321,24 +336,31 @@ export function executarPredicaoConsumoML(
     }
   });
 
-  // Taxa base institucional por categoria (usada como prior Bayesiano quando há poucas saídas registradas)
   const obterPriorConsumoCategoria = (nome: string, categoria: string): number => {
     const texto = removerAcentos(`${nome} ${categoria}`);
     if (texto.includes('leite') || texto.includes('laticin')) return 2.2;
     if (texto.includes('arroz')) return 1.8;
-    if (texto.includes('feijao') || texto.includes('grao')) return 1.4;
     if (texto.includes('macarrao') || texto.includes('massa')) return 1.5;
+    if (texto.includes('feijao') || texto.includes('grao')) return 1.4;
     if (texto.includes('oleo') || texto.includes('gordura')) return 0.6;
     return 1.2;
   };
 
-  // Agrupa saídas reais do histórico para treinar a suavização exponencial (EMA) por produto
   const saidasPorProduto = new Map<string, number[]>();
   movimentacoes.forEach((mov) => {
-    const tipo = removerAcentos(String(mov.tipo_movimentacao || ''));
-    if (tipo.includes('saida') || tipo.includes('consumo') || tipo.includes('doacao')) {
+    const tipo = removerAcentos(
+      `${mov.tipo_operacao || ''} ${mov.tipo_movimentacao || ''} ${mov.operacao || ''}`,
+    );
+    if (tipo.includes('transfer') || tipo.includes('movimentacao interna')) return;
+    if (
+      tipo.includes('saida') ||
+      tipo.includes('consumo') ||
+      tipo.includes('doacao') ||
+      tipo.includes('baixa') ||
+      tipo.includes('perda')
+    ) {
       const chave = removerAcentos(String(mov.nome_produto || ''));
-      const qtd = Number(mov.quantidade) || 0;
+      const qtd = Number(mov.quantidade_movimentada_pacote ?? mov.quantidade ?? mov.qtd ?? 0);
       if (chave && qtd > 0) {
         const lista = saidasPorProduto.get(chave) || [];
         lista.push(qtd);
@@ -348,31 +370,63 @@ export function executarPredicaoConsumoML(
   });
 
   const predicoes: PredicaoProdutoML[] = [];
-  const alpha = 0.45; // Fator de aprendizado da suavização exponencial (EMA)
+  const alpha = 0.45;
+  const beta = 0.25;
 
   mapaProdutos.forEach((dados, chave) => {
     const prior = obterPriorConsumoCategoria(dados.nomeProduto, dados.categoria);
     const historicoSaidas = saidasPorProduto.get(chave) || [];
 
     let taxaEstimada = prior;
+    let tendencia: 'crescente' | 'estavel' | 'decrescente' = 'estavel';
+    let anomaliaConsumo = false;
+
     if (historicoSaidas.length > 0) {
-      // Aplica Exponential Moving Average (EMA) combinada com o prior institucional
-      let ema = historicoSaidas[0];
-      for (let i = 1; i < historicoSaidas.length; i++) {
-        ema = alpha * historicoSaidas[i] + (1 - alpha) * ema;
+      if (historicoSaidas.length >= 2) {
+        let nivel = historicoSaidas[0];
+        let trend = historicoSaidas[1] - historicoSaidas[0];
+        for (let i = 1; i < historicoSaidas.length; i++) {
+          const nivelAnt = nivel;
+          nivel = alpha * historicoSaidas[i] + (1 - alpha) * (nivel + trend);
+          trend = beta * (nivel - nivelAnt) + (1 - beta) * trend;
+        }
+        if (trend > 0.2) tendencia = 'crescente';
+        else if (trend < -0.2) tendencia = 'decrescente';
+        const pesoObs = Math.min(0.8, historicoSaidas.length * 0.2);
+        taxaEstimada = pesoObs * Math.max(0.3, nivel + trend) + (1 - pesoObs) * prior;
+      } else {
+        taxaEstimada = 0.2 * historicoSaidas[0] + 0.8 * prior;
       }
-      // Pondera a média observada por evento para consumo diário médio
-      const pesoObservado = Math.min(0.75, historicoSaidas.length * 0.2);
-      taxaEstimada = Number((pesoObservado * (ema / 2.5) + (1 - pesoObservado) * prior).toFixed(1));
+
+      if (historicoSaidas.length >= 3) {
+        const media = historicoSaidas.reduce((a, b) => a + b, 0) / historicoSaidas.length;
+        const variancia =
+          historicoSaidas.reduce((s, x) => s + (x - media) ** 2, 0) / historicoSaidas.length;
+        const desvio = Math.sqrt(variancia);
+        if (desvio > 0.1) {
+          const z = (historicoSaidas[historicoSaidas.length - 1] - media) / desvio;
+          anomaliaConsumo = Math.abs(z) >= 1.8;
+        }
+      }
     }
 
-    taxaEstimada = Math.max(0.4, taxaEstimada);
+    taxaEstimada = Number(Math.max(0.4, taxaEstimada).toFixed(1));
     const diasAutonomia = Math.max(1, Math.round(dados.saldoTotal / taxaEstimada));
     const riscoVencerAntesDeAcabar =
-      dados.menorValidadeDias >= 0 &&
-      dados.menorValidadeDias <= 30 &&
-      diasAutonomia > dados.menorValidadeDias;
+      (dados.menorValidadeDias < 0 && dados.saldoTotal > 0) ||
+      (dados.menorValidadeDias >= 0 &&
+        dados.menorValidadeDias <= 30 &&
+        diasAutonomia > dados.menorValidadeDias);
     const precisaReposicaoBreve = diasAutonomia <= 7 || dados.saldoTotal < dados.estoqueMinimo;
+
+    let probabilidadeDesperdicio = 2;
+    if (dados.menorValidadeDias < 0) {
+      probabilidadeDesperdicio = 99;
+    } else if (dados.menorValidadeDias <= 90) {
+      const razao = diasAutonomia / Math.max(1, dados.menorValidadeDias);
+      const logit = Math.max(-10, Math.min(10, 2.5 * (razao - 1)));
+      probabilidadeDesperdicio = Math.round((1 / (1 + Math.exp(-logit))) * 100);
+    }
 
     predicoes.push({
       nomeProduto: dados.nomeProduto,
@@ -383,11 +437,15 @@ export function executarPredicaoConsumoML(
       menorValidadeDias: dados.menorValidadeDias,
       riscoVencerAntesDeAcabar,
       precisaReposicaoBreve,
+      probabilidadeDesperdicio,
+      tendencia,
+      anomaliaConsumo,
+      nivelConfianca:
+        historicoSaidas.length >= 5 ? 'alta' : historicoSaidas.length >= 2 ? 'media' : 'inicial',
       prateleiras: Array.from(dados.prateleiras),
     });
   });
 
-  // Ordena priorizando os que têm risco de vencer ou baixa autonomia
   return predicoes.sort((a, b) => {
     if (a.riscoVencerAntesDeAcabar !== b.riscoVencerAntesDeAcabar) {
       return a.riscoVencerAntesDeAcabar ? -1 : 1;
@@ -396,21 +454,17 @@ export function executarPredicaoConsumoML(
   });
 }
 
-/**
- * Seleciona uma receita culinária VERDADEIRA que combine de forma gastronômica os itens reais do estoque,
- * priorizando aqueles que vencem mais cedo e evitando repetir a última receita sugerida.
- */
 export function selecionarReceitaVerdadeiraDoEstoque(
   lotesAtivos: LoteEstoqueDora[],
   perguntaUsuario: string = '',
-  idUltimaReceita?: string
+  idUltimaReceita?: string,
 ): { receita: ReceitaSugerida; lotesDestaque: LoteEstoqueDora[] } | null {
-  const lotesValidos = lotesAtivos.filter((l) => l.quantidade_atual_pacote > 0 && l.diasRestantes >= -2);
+  const lotesValidos = lotesAtivos.filter(
+    (l) => l.quantidade_atual_pacote > 0 && l.diasRestantes >= -2 && ehItemAlimenticio(l),
+  );
   if (lotesValidos.length === 0) return null;
 
   const textoPergunta = removerAcentos(perguntaUsuario);
-
-  // Avalia cada receita do catálogo culinário contra os lotes reais do estoque
   const candidatas: {
     molde: MoldeReceita;
     lotesCasados: LoteEstoqueDora[];
@@ -422,11 +476,9 @@ export function selecionarReceitaVerdadeiraDoEstoque(
     let atendeObrigatorios = true;
 
     for (const grupo of molde.gruposObrigatorios) {
-      // Busca o lote de vencimento mais próximo que pertença a este grupo culinário
       const loteEncontrado = lotesValidos.find((l) => {
         const nomeNorm = removerAcentos(`${l.nome_produto} ${l.categoria}`);
-        const ehProibido = molde.proibidosNaCombinacao.some((p) => nomeNorm.includes(p));
-        if (ehProibido) return false;
+        if (molde.proibidosNaCombinacao.some((p) => nomeNorm.includes(p))) return false;
         return grupo.some((termo) => nomeNorm.includes(termo));
       });
 
@@ -441,12 +493,10 @@ export function selecionarReceitaVerdadeiraDoEstoque(
 
     if (!atendeObrigatorios) continue;
 
-    // Verifica se há ingredientes opcionais compatíveis no estoque para enriquecer a receita
     for (const grupoOpc of molde.gruposOpcionais) {
       const loteOpc = lotesValidos.find((l) => {
         const nomeNorm = removerAcentos(`${l.nome_produto} ${l.categoria}`);
-        const ehProibido = molde.proibidosNaCombinacao.some((p) => nomeNorm.includes(p));
-        if (ehProibido) return false;
+        if (molde.proibidosNaCombinacao.some((p) => nomeNorm.includes(p))) return false;
         return grupoOpc.some((termo) => nomeNorm.includes(termo));
       });
       if (loteOpc && !lotesCasados.some((x) => x.id_lote_produto === loteOpc.id_lote_produto)) {
@@ -454,16 +504,18 @@ export function selecionarReceitaVerdadeiraDoEstoque(
       }
     }
 
-    // Pontuação de relevância:
-    // 1. Quanto menor o prazo de validade dos lotes casados, maior a prioridade anti-desperdício!
-    // 2. Se o usuário pediu um ingrediente específico (ex: "leite", "macarrão", "doce"), dá bônus alto.
     let pontuacao = 100;
     const menorPrazo = Math.min(...lotesCasados.map((l) => Math.max(0, l.diasRestantes)));
     pontuacao += Math.max(0, 45 - menorPrazo);
     pontuacao += lotesCasados.length * 12;
 
     if (textoPergunta.includes('doce') && molde.tipo === 'doce') pontuacao += 50;
-    if ((textoPergunta.includes('almoco') || textoPergunta.includes('jantar') || textoPergunta.includes('salgad')) && molde.tipo === 'salgada') {
+    if (
+      (textoPergunta.includes('almoco') ||
+        textoPergunta.includes('jantar') ||
+        textoPergunta.includes('salgad')) &&
+      molde.tipo === 'salgada'
+    ) {
       pontuacao += 40;
     }
     if (textoPergunta.includes('lanche') && (molde.tipo === 'lanche' || molde.tipo === 'doce')) {
@@ -477,7 +529,6 @@ export function selecionarReceitaVerdadeiraDoEstoque(
       }
     });
 
-    // Penaliza levemente a última receita sugerida caso o usuário peça "outra receita"
     if (idUltimaReceita && molde.id === idUltimaReceita) {
       pontuacao -= 80;
     }
@@ -492,7 +543,7 @@ export function selecionarReceitaVerdadeiraDoEstoque(
     const linhasIngredientesEstoque = escolhida.lotesCasados
       .map(
         (l) =>
-          `• ${l.nome_produto}: temos ${l.quantidade_atual_pacote} pacote(s) em "${l.local_descricao}" (${formatarPrazoAmigavel(l.diasRestantes)})`
+          `• ${l.nome_produto}: ${l.quantidade_atual_pacote} pacote(s) em "${l.local_descricao}" (${formatarPrazoAmigavel(l.diasRestantes)})`,
       )
       .join('\n');
 
@@ -504,7 +555,9 @@ export function selecionarReceitaVerdadeiraDoEstoque(
         rendimento: escolhida.molde.rendimento,
         tempoPreparo: escolhida.molde.tempoPreparo,
         ingredientesEstoque: linhasIngredientesEstoque,
-        ingredientesComplementares: escolhida.molde.complementosCozinha.map((c) => `• ${c}`).join('\n'),
+        ingredientesComplementares: escolhida.molde.complementosCozinha
+          .map((c) => `• ${c}`)
+          .join('\n'),
         modoPreparo: escolhida.molde
           .passosPreparo(nomesResumo)
           .map((p, idx) => `${idx + 1}. ${p}`)
@@ -512,11 +565,11 @@ export function selecionarReceitaVerdadeiraDoEstoque(
         dicaDora: escolhida.molde.dicaCarinhosa,
         fonteNome: escolhida.molde.fonteNome,
         fonteUrl: escolhida.molde.fonteUrl,
+        origemBusca: 'catalogo_verificado',
       },
     };
   }
 
-  // Caso o estoque tenha apenas um ingrediente específico não listado nos moldes compostos, cria uma sugestão dedicada apenas a ele (sem misturar itens aleatórios!)
   const principal = lotesValidos[0];
   return {
     lotesDestaque: [principal],
@@ -525,66 +578,75 @@ export function selecionarReceitaVerdadeiraDoEstoque(
       titulo: `Preparo Caseiro com ${principal.nome_produto}`,
       rendimento: '20 a 25 porções',
       tempoPreparo: '30 min',
-      ingredientesEstoque: `• ${principal.nome_produto}: temos ${principal.quantidade_atual_pacote} pacote(s) em "${principal.local_descricao}" (${formatarPrazoAmigavel(principal.diasRestantes)})`,
-      ingredientesComplementares: '• Temperos naturais da cozinha (água filtrada, sal ou ervas a gosto)',
-      modoPreparo: `1. Pegue o ${principal.nome_produto} que está em "${principal.local_descricao}".\n2. Prepare conforme o costume da nossa cozinha usando primeiro este pacote que vence antes.\n3. Depois de usar, lembre de registrar a saída lá no menu Estoque! 😊`,
-      dicaDora: `Escolhi apenas o ${principal.nome_produto} para não misturar ingredientes que não combinam entre si!`,
+      ingredientesEstoque: `• ${principal.nome_produto}: ${principal.quantidade_atual_pacote} pacote(s) em "${principal.local_descricao}" (${formatarPrazoAmigavel(principal.diasRestantes)})`,
+      ingredientesComplementares: '• Temperos naturais da cozinha (água filtrada, sal ou ervas)',
+      modoPreparo: `1. Separe o ${principal.nome_produto} que está em "${principal.local_descricao}".\n2. Prepare conforme o costume da cozinha usando o lote mais próximo da validade.\n3. Registre a saída no menu Estoque após o preparo.`,
+      dicaDora: `Receita focada no ${principal.nome_produto} disponível para evitar desperdício.`,
       fonteNome: 'TudoGostoso - Receitas do Dia a Dia',
       fonteUrl: 'https://www.tudogostoso.com.br',
+      origemBusca: 'catalogo_verificado',
     },
   };
 }
 
 /**
- * Processa a mensagem da pessoa usuária com linguagem casual, acolhedora, neutra e com emojis.
+ * Motor local offline (fallback inteligente caso o backend ainda esteja indisponível).
  */
 export function responderConversaDora(
   pergunta: string,
   lotesReais: LoteEstoqueDora[],
   movimentacoesReais: MovimentacaoEstoqueDora[] = [],
-  idUltimaReceita?: string
+  idUltimaReceita?: string,
 ): RespostaDoraIA {
   const p = removerAcentos(pergunta);
 
-  // 1. Saudação / Quem é a Dora / Agradecimento
   if (
     /^(oi|ola|bom dia|boa tarde|boa noite|e ai|tudo bem|quem e voce|oi dora|ola dora)\b/.test(p) ||
     p.includes('quem e voce') ||
     p.includes('o que voce faz')
   ) {
-    const totalPacotes = lotesReais.reduce((s, l) => s + (Number(l.quantidade_atual_pacote) || 0), 0);
+    const totalPacotes = lotesReais.reduce(
+      (s, l) => s + (Number(l.quantidade_atual_pacote) || 0),
+      0,
+    );
     return {
       texto:
         `# Olá! Eu sou a Dora\n` +
         `## Assistente de Estoque • ${totalPacotes} pacotes em ${lotesReais.length} lotes\n` +
-        `• **Receitas inteligentes:** Combino apenas ingredientes disponíveis que harmonizam entre si.\n` +
-        `• **Previsão de consumo:** Calculo quantos dias cada alimento ainda vai durar.\n` +
+        `• **Receitas reais:** Sugiro preparos com ingredientes alimentícios disponíveis.\n` +
+        `• **Previsão de consumo:** Calculo autonomia e risco de desperdício com Machine Learning.\n` +
         `• **Avisos de validade:** Mostro o que vence primeiro e em qual prateleira está.\n` +
-        `• **Guia do app:** Explico o passo a passo de entradas, saídas, trocas e conferência.`,
+        `• **Guia do app:** Explico entradas, saídas, trava \`PERDA\`, movimentações e relatórios.`,
       sugestoesContinuacao: [
-        '📈 Previsão de consumo do estoque',
-        '🍲 Me sugere uma receita gostosa?',
-        '⏰ O que vence nos próximos dias?',
-        '🧭 Como uso o aplicativo?',
+        'Previsão de consumo do estoque',
+        'Sugerir uma receita real com o estoque',
+        'O que vence nos próximos dias?',
+        'Como uso todas as funções do aplicativo?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  if (p.includes('obrigad') || p.includes('valeu') || p.includes('ajudou muito') || p.includes('perfeito')) {
+  if (
+    p.includes('obrigad') ||
+    p.includes('valeu') ||
+    p.includes('ajudou muito') ||
+    p.includes('perfeito')
+  ) {
     return {
       texto:
         `# Disponha sempre!\n` +
         `## Conte comigo na cozinha e na despensa\n` +
-        `• **Receitas rápidas:** Peça novas ideias com os ingredientes atuais.\n` +
-        `• **Saldo e prazos:** Consulte validades ou previsão de consumo a qualquer momento.`,
+        `• **Receitas:** Peça novas sugestões com os ingredientes atuais.\n` +
+        `• **Saldo e prazos:** Consulte qualquer alimento, prateleira ou função do aplicativo.`,
       sugestoesContinuacao: [
-        '🍲 Quero outra ideia de receita',
-        '📦 Como está nosso estoque hoje?',
+        'Quero outra ideia de receita',
+        'Como está nosso estoque hoje?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 2. Predições de Consumo (Machine Learning) / Quando vai acabar / Ritmo de uso
   if (
     p.includes('predic') ||
     p.includes('previs') ||
@@ -603,11 +665,12 @@ export function responderConversaDora(
     if (lotesReais.length === 0) {
       return {
         texto:
-          `# Previsão de Consumo\n` +
+          `# Previsão de Consumo (ML)\n` +
           `## Estoque vazio no momento\n` +
           `• **Status atual:** Nenhum pacote ativo encontrado nas prateleiras.\n` +
-          `• **Próximo passo:** Cadastre uma nova entrada para gerar previsões automáticas.`,
+          `• **Próximo passo:** Cadastre uma entrada para gerar previsões automáticas.`,
         atalho: { rotulo: 'Ir para Entrada de Alimentos', rota: '/stock-add', icone: 'plus-circle' },
+        provedorIa: 'ml_local',
       };
     }
 
@@ -615,36 +678,37 @@ export function responderConversaDora(
     const destaques = predicoes.slice(0, 5);
     const linhas = destaques.map((item) => {
       const alertaRisco = item.riscoVencerAntesDeAcabar
-        ? ` — Atenção: vence em ${item.menorValidadeDias}d antes do fim do estoque`
+        ? ` — Risco ${item.probabilidadeDesperdicio || 80}% (vence em ${item.menorValidadeDias}d)`
         : item.precisaReposicaoBreve
-        ? ` — Reposição recomendada em breve`
-        : '';
+          ? ' — Reposição recomendada em breve'
+          : '';
       return `• **${item.nomeProduto}** (${item.saldoTotal} pcts): ~${item.consumoDiarioEstimado}/dia • dura **${item.diasAutonomia} dias**${alertaRisco}`;
     });
 
-    const comRiscoVencimento = predicoes.filter((x) => x.riscoVencerAntesDeAcabar);
+    const comRisco = predicoes.filter((x) => x.riscoVencerAntesDeAcabar);
     const dicaFinal =
-      comRiscoVencimento.length > 0
-        ? `## Recomendação Prioritária\n• Priorize **${comRiscoVencimento[0].nomeProduto}** no cardápio da semana para evitar desperdício.`
+      comRisco.length > 0
+        ? `## Recomendação Prioritária\n• Priorize **${comRisco[0].nomeProduto}** no cardápio desta semana para evitar desperdício.`
         : `## Diagnóstico Geral\n• O ritmo de uso atual está equilibrado com os prazos de validade.`;
 
     return {
       texto:
         `# Previsão de Consumo e Autonomia\n` +
-        `## Estimativa baseada no histórico real\n` +
+        `## Estimativa ML baseada em saldo e histórico\n` +
         linhas.join('\n') +
         `\n` +
         dicaFinal,
       predicoes: destaques,
+      atalho: { rotulo: 'Abrir Central de Relatórios', rota: '/reports', icone: 'bar-chart-2' },
       sugestoesContinuacao: [
-        '🍲 Sugerir receita para aproveitar esses itens',
-        '⏰ O que vence mais rápido?',
-        '📦 Ver resumo por prateleira',
+        'Sugerir receita para aproveitar esses itens',
+        'O que vence mais rápido?',
+        'Ver resumo por prateleira',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 3. Sugestão de Receitas Verdadeiras
   if (
     p.includes('receita') ||
     p.includes('cozinhar') ||
@@ -664,20 +728,26 @@ export function responderConversaDora(
           `# Sugestão de Receita\n` +
           `## Sem ingredientes disponíveis\n` +
           `• **Despensa vazia:** Cadastre alimentos em **Entrada de Alimentos**.\n` +
-          `• **Automático:** Assim que houver pacotes, monto receitas usando o que vence antes.`,
+          `• **Automático:** Assim que houver pacotes, busco receitas usando o que vence antes.`,
         atalho: { rotulo: 'Registrar Entrada de Alimentos', rota: '/stock-add', icone: 'plus-circle' },
+        provedorIa: 'ml_local',
       };
     }
 
-    const resultadoReceita = selecionarReceitaVerdadeiraDoEstoque(lotesReais, pergunta, idUltimaReceita);
+    const resultadoReceita = selecionarReceitaVerdadeiraDoEstoque(
+      lotesReais,
+      pergunta,
+      idUltimaReceita,
+    );
     if (!resultadoReceita) {
       return {
         texto:
           `# Atenção às Validades\n` +
-          `## Lotes atuais fora do prazo de consumo\n` +
-          `• **Status:** Os lotes encontrados estão com a validade expirada.\n` +
-          `• **Ação recomendada:** Realize a conferência e baixa em **Saída do Estoque**.`,
+          `## Sem lotes alimentícios aptos para preparo\n` +
+          `• **Status:** Os lotes encontrados estão vencidos ou são itens de higiene e limpeza.\n` +
+          `• **Ação recomendada:** Realize a conferência em **Saída / Baixa**.`,
         atalho: { rotulo: 'Ver Saída e Descartes', rota: '/stock-remove', icone: 'minus-circle' },
+        provedorIa: 'ml_local',
       };
     }
 
@@ -687,21 +757,21 @@ export function responderConversaDora(
     return {
       texto:
         `# Receita Sugerida com o Estoque\n` +
-        `## Prioridade de uso imediato\n` +
+        `## Prioridade de uso imediato (FEFO)\n` +
         `• **Ingrediente foco:** ${itemFoco.nome_produto}\n` +
         `• **Localização:** ${itemFoco.local_descricao}\n` +
         `• **Prazo:** ${formatarPrazoAmigavel(itemFoco.diasRestantes)}`,
       receita,
       atalho: { rotulo: 'Registrar Saída após Cozinhar', rota: '/stock-remove', icone: 'check-circle' },
       sugestoesContinuacao: [
-        '🍲 Me dá outra ideia de receita?',
-        '📈 Qual a previsão de consumo?',
-        '⏰ O que mais vence logo?',
+        'Me sugere outra receita diferente?',
+        'Qual a previsão de consumo?',
+        'O que mais vence logo?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 4. Validades / O que vence logo / Alertas de vencimento
   if (
     p.includes('venc') ||
     p.includes('validade') ||
@@ -718,6 +788,7 @@ export function responderConversaDora(
           `# Controle de Validades\n` +
           `## Nenhum lote cadastrado\n` +
           `• **Status:** Não há alimentos perto de vencer no momento.`,
+        provedorIa: 'ml_local',
       };
     }
 
@@ -729,7 +800,7 @@ export function responderConversaDora(
     const linhas = alvos
       .map(
         (l) =>
-          `• **${l.nome_produto}** (${l.quantidade_atual_pacote} pcts) • **${l.local_descricao}** → ${formatarPrazoAmigavel(l.diasRestantes)}`
+          `• **${l.nome_produto}** (${l.quantidade_atual_pacote} pcts) • **${l.local_descricao}** → ${formatarPrazoAmigavel(l.diasRestantes)}`,
       )
       .join('\n');
 
@@ -747,22 +818,25 @@ export function responderConversaDora(
       atalho:
         vencidos.length > 0
           ? { rotulo: 'Dar Baixa em Item Vencido', rota: '/stock-remove', icone: 'trash-2' }
-          : { rotulo: 'Ver Receita com Esses Itens', rota: '/dora', icone: 'book-open' },
+          : { rotulo: 'Ver Estoque na Home', rota: '/home', icone: 'box' },
       sugestoesContinuacao: [
-        '🍲 Sugerir receita com o que vence antes',
-        '📈 Ver previsão de consumo',
-        '🧭 Como dou baixa em um item?',
+        'Sugerir receita com o que vence antes',
+        'Ver previsão de consumo',
+        'Como dou baixa em um item?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 5. Guia de Funções do Aplicativo
   if (
     p.includes('como ') ||
     p.includes('ajuda') ||
     p.includes('funciona') ||
     p.includes('tutorial') ||
     p.includes('guia') ||
+    p.includes('funcao') ||
+    p.includes('funcoes') ||
+    p.includes('funcionalidad') ||
     p.includes('cadastrar') ||
     p.includes('entrada') ||
     p.includes('baixa') ||
@@ -773,19 +847,30 @@ export function responderConversaDora(
     p.includes('mudar de prateleira') ||
     p.includes('auditoria') ||
     p.includes('contagem') ||
-    p.includes('relatorio')
+    p.includes('relatorio') ||
+    p.includes('campanha') ||
+    p.includes('acessibilidade')
   ) {
-    if (p.includes('entrada') || p.includes('cadastrar') || p.includes('adicionar') || p.includes('codigo de barras')) {
+    if (
+      p.includes('entrada') ||
+      p.includes('cadastrar') ||
+      p.includes('adicionar') ||
+      p.includes('codigo de barras')
+    ) {
       return {
         texto:
           `# Passo a Passo: Entrada no Estoque\n` +
           `## Como cadastrar novos alimentos\n` +
           `• **1. Acesse:** Toque em **Entrada de Alimentos** no menu Estoque.\n` +
           `• **2. Escaneie:** Aponte a câmera para o código de barras ou digite os números.\n` +
-          `• **3. Preencha:** Use os botões **-1 / +1** para quantidade e o calendário para validade.\n` +
-          `• **4. Segurança:** O app avisa e não deixa guardar produtos que já venceram.`,
+          `• **3. Preencha:** Use **-1 / +1** para quantidade, informe o lote e a validade.\n` +
+          `• **4. Segurança:** O app bloqueia o cadastro de produtos já vencidos.`,
         atalho: { rotulo: 'Abrir Entrada de Alimentos', rota: '/stock-add', icone: 'plus-circle' },
-        sugestoesContinuacao: ['🧭 Como faço para dar saída?', '🧭 Como mudo um item de prateleira?'],
+        sugestoesContinuacao: [
+          'Como faço para dar saída?',
+          'Como mudo um item de prateleira?',
+        ],
+        provedorIa: 'ml_local',
       };
     }
 
@@ -796,9 +881,13 @@ export function responderConversaDora(
           `## Como transferir pacotes entre prateleiras\n` +
           `• **1. Acesse:** Abra **Movimentação Interna**.\n` +
           `• **2. Selecione o lote:** Escolha o produto ou leia o código de barras.\n` +
-          `• **3. Defina a quantidade:** Ajuste com **-1 / +1** e escolha a prateleira destino.`,
+          `• **3. Defina o destino:** Apenas compartimentos do tipo **armário** ou **geladeira** são permitidos.`,
         atalho: { rotulo: 'Abrir Movimentação Interna', rota: '/stock-move', icone: 'repeat' },
-        sugestoesContinuacao: ['📦 O que temos em cada prateleira?', '🧭 Como faço uma contagem do estoque?'],
+        sugestoesContinuacao: [
+          'O que temos em cada prateleira?',
+          'Como faço uma contagem do estoque?',
+        ],
+        provedorIa: 'ml_local',
       };
     }
 
@@ -807,65 +896,90 @@ export function responderConversaDora(
         texto:
           `# Passo a Passo: Conferência das Prateleiras\n` +
           `## Como conferir e ajustar quantidades\n` +
-          `• **1. Acesse:** Abra a tela **Histórico** no menu Mais.\n` +
-          `• **2. Escolha o item:** Toque no alimento que você contou na prateleira.\n` +
-          `• **3. Ajuste:** Informe a quantidade certa com **-1 / +1** e salve o motivo.`,
+          `• **1. Acesse:** Abra **Mais → Histórico**.\n` +
+          `• **2. Escolha o item:** Toque no alimento contado na prateleira.\n` +
+          `• **3. Ajuste:** Informe a quantidade física real e salve a justificativa.`,
         atalho: { rotulo: 'Abrir Histórico e Conferência', rota: '/audit', icone: 'clipboard' },
+        provedorIa: 'ml_local',
       };
     }
 
-    if (p.includes('relatorio') || p.includes('pdf') || p.includes('historico')) {
+    if (p.includes('relatorio') || p.includes('grafico') || p.includes('historico')) {
       return {
         texto:
           `# Central de Relatórios\n` +
           `## Resumo do estoque sempre atualizado\n` +
-          `• **Gráfico por categoria:** Veja fácil a divisão dos alimentos na despensa.\n` +
-          `• **Sempre em dia:** Os números mostram tudo o que está guardado agora.`,
+          `• **Gráfico por categoria:** Veja a distribuição dos alimentos na despensa.\n` +
+          `• **Detalhamento:** Consulte estoque atual, movimentações, perdas e validades.`,
         atalho: { rotulo: 'Abrir Central de Relatórios', rota: '/reports', icone: 'bar-chart-2' },
+        provedorIa: 'ml_local',
       };
     }
 
-    if (p.includes('baixa') || p.includes('saida') || p.includes('perda') || p.includes('descarte')) {
+    if (
+      p.includes('baixa') ||
+      p.includes('saida') ||
+      p.includes('perda') ||
+      p.includes('descarte')
+    ) {
       return {
         texto:
           `# Passo a Passo: Saída do Estoque\n` +
           `## Uso na cozinha, doação ou descarte\n` +
-          `• **1. Acesse:** Abra **Saída / Baixa do Estoque**.\n` +
-          `• **2. Escolha o pacote:** Dê preferência ao lote que vence mais cedo.\n` +
-          `• **3. Confirme:** Escolha a quantidade e o motivo da saída.`,
+          `• **1. Acesse:** Abra **Saída / Baixa** no menu Estoque.\n` +
+          `• **2. Escolha o pacote:** Priorize o lote FEFO que vence mais cedo.\n` +
+          `• **3. Trava de descarte:** Para perdas/vencidos, digite exatamente \`PERDA\` em maiúsculas.`,
         atalho: { rotulo: 'Abrir Saída do Estoque', rota: '/stock-remove', icone: 'minus-circle' },
+        provedorIa: 'ml_local',
+      };
+    }
+
+    if (p.includes('acessibilidade') || p.includes('fonte') || p.includes('contraste') || p.includes('escuro')) {
+      return {
+        texto:
+          `# Acessibilidade e Leitura\n` +
+          `## Personalize a visualização do app\n` +
+          `• **Temas:** Alterne entre Claro, Escuro e Alto Contraste.\n` +
+          `• **Fonte:** Redimensione textos de **1.0x até 2.0x** em todo o aplicativo.`,
+        atalho: { rotulo: 'Abrir Acessibilidade', rota: '/accessibility', icone: 'eye' },
+        provedorIa: 'ml_local',
       };
     }
 
     return {
       texto:
-        `# Guia Rápido do Aplicativo\n` +
+        `# Guia Completo do Aplicativo\n` +
         `## Funcionalidades principais\n` +
-        `• **Entrada de Alimentos:** Cadastro fácil pelo código de barras.\n` +
-        `• **Saída / Baixa:** Registro do que foi usado na cozinha, doado ou descartado.\n` +
-        `• **Movimentação Interna:** Troca de alimentos entre armários e geladeiras.\n` +
-        `• **Histórico e Conferência:** Consulta do que aconteceu e ajuste de contagem.`,
+        `• **Início:** Visão geral do estoque, busca avançada, filtros e alertas FEFO.\n` +
+        `• **Entrada / Saída / Movimentação:** Código de barras, baixa com trava \`PERDA\` e troca entre prateleiras.\n` +
+        `• **Relatórios e Histórico:** Gráficos por categoria, linha do tempo e ajuste físico.\n` +
+        `• **Avisos e Ajustes:** Alertas automáticos, prateleiras, campanhas e acessibilidade.`,
       sugestoesContinuacao: [
-        '🧭 Como cadastro uma entrada?',
-        '🧭 Como dou saída ou baixa?',
-        '🧭 Como mudo um item de prateleira?',
+        'Como cadastro uma entrada?',
+        'Como dou saída ou baixa?',
+        'Como mudo um item de prateleira?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 6. Consulta de Produto Específico ou Resumo do Estoque / Prateleiras
   const produtoProcurado = lotesReais.filter((l) => {
     const nomeNorm = removerAcentos(l.nome_produto);
-    return nomeNorm.split(/\s+/).some((palavra) => palavra.length >= 4 && p.includes(palavra));
+    return nomeNorm
+      .split(/\s+/)
+      .some((palavra) => palavra.length >= 4 && p.includes(palavra));
   });
 
   if (produtoProcurado.length > 0) {
-    const totalProd = produtoProcurado.reduce((s, l) => s + (Number(l.quantidade_atual_pacote) || 0), 0);
+    const totalProd = produtoProcurado.reduce(
+      (s, l) => s + (Number(l.quantidade_atual_pacote) || 0),
+      0,
+    );
     const nomeExib = produtoProcurado[0].nome_produto;
     const detalhes = produtoProcurado
       .map(
         (l) =>
-          `• **${l.quantidade_atual_pacote} pct(s)** em **${l.local_descricao}** (${formatarPrazoAmigavel(l.diasRestantes)})`
+          `• **${l.quantidade_atual_pacote} pct(s)** em **${l.local_descricao}** (${formatarPrazoAmigavel(l.diasRestantes)})`,
       )
       .join('\n');
 
@@ -875,10 +989,11 @@ export function responderConversaDora(
         `## Total disponível: ${totalProd} pacote(s)\n` +
         detalhes,
       sugestoesContinuacao: [
-        `🍲 Tem receita com ${nomeExib}?`,
-        '📈 Qual a previsão de consumo?',
-        '📦 Ver todas as prateleiras',
+        `Sugerir receita com ${nomeExib}`,
+        'Qual a previsão de consumo?',
+        'Ver todas as prateleiras',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
@@ -900,6 +1015,7 @@ export function responderConversaDora(
           `## Nenhum lote ativo no momento\n` +
           `• **Status:** Prateleiras livres para novos recebimentos.`,
         atalho: { rotulo: 'Cadastrar Entrada', rota: '/stock-add', icone: 'plus-circle' },
+        provedorIa: 'ml_local',
       };
     }
 
@@ -916,11 +1032,14 @@ export function responderConversaDora(
     const resumo = Object.entries(mapaPrateleiras)
       .map(
         ([local, info]) =>
-          `• **${local}:** ${info.pacotes} pcts (${Array.from(info.itens).slice(0, 3).join(', ')})`
+          `• **${local}:** ${info.pacotes} pcts (${Array.from(info.itens).slice(0, 3).join(', ')})`,
       )
       .join('\n');
 
-    const totalGeral = lotesReais.reduce((acc, l) => acc + (Number(l.quantidade_atual_pacote) || 0), 0);
+    const totalGeral = lotesReais.reduce(
+      (acc, l) => acc + (Number(l.quantidade_atual_pacote) || 0),
+      0,
+    );
 
     return {
       texto:
@@ -929,15 +1048,18 @@ export function responderConversaDora(
         resumo,
       atalho: { rotulo: 'Mudar Itens de Prateleira', rota: '/stock-move', icone: 'repeat' },
       sugestoesContinuacao: [
-        '📈 Previsão de consumo do estoque',
-        '🍲 Sugerir receita com esses itens',
-        '⏰ O que vence primeiro?',
+        'Previsão de consumo do estoque',
+        'Sugerir receita com esses itens',
+        'O que vence primeiro?',
       ],
+      provedorIa: 'ml_local',
     };
   }
 
-  // 7. Resposta amigável padrão com tópicos estruturados
-  const totalPacotes = lotesReais.reduce((s, l) => s + (Number(l.quantidade_atual_pacote) || 0), 0);
+  const totalPacotes = lotesReais.reduce(
+    (s, l) => s + (Number(l.quantidade_atual_pacote) || 0),
+    0,
+  );
   const maisProximo = lotesReais[0];
   const destaqueValidade = maisProximo
     ? `• **Atenção prioritária:** **${maisProximo.nome_produto}** em **${maisProximo.local_descricao}** (${formatarPrazoAmigavel(maisProximo.diasRestantes)}).`
@@ -948,14 +1070,127 @@ export function responderConversaDora(
       `# Como posso ajudar agora?\n` +
       `## Estoque monitorado: ${totalPacotes} pacotes ativos\n` +
       `${destaqueValidade}\n` +
-      `• **Receitas:** Peça pratos reais com os ingredientes disponíveis.\n` +
-      `• **Previsões:** Descubra a duração estimada de cada produto.\n` +
-      `• **Operações:** Tire dúvidas sobre entradas, saídas e auditoria.`,
+      `• **Receitas da web:** Peça pratos reais com os alimentos disponíveis.\n` +
+      `• **Previsões ML:** Descubra duração e risco de desperdício de cada item.\n` +
+      `• **Funções do app:** Tire dúvidas sobre qualquer tela ou operação.`,
     sugestoesContinuacao: [
-      '🍲 Me sugere uma receita verdadeira?',
-      '📈 Qual a previsão de consumo?',
-      '⏰ O que vence nos próximos dias?',
-      '🧭 Como uso as funções do app?',
+      'Sugerir uma receita real da internet',
+      'Qual a previsão de consumo?',
+      'O que vence nos próximos dias?',
+      'Como uso as funções do app?',
     ],
+    provedorIa: 'ml_local',
   };
+}
+
+/**
+ * Ponto principal de conversa da Dora no app mobile:
+ * envia pergunta, histórico e contexto para o backend IA/ML/Web (/api/dora) e realiza fallback local seguro se offline.
+ */
+export async function conversarComDora({
+  mensagem,
+  lotesReais,
+  movimentacoesReais = [],
+  historico = [],
+  ultimasReceitasIds = [],
+}: ParametrosConversaDora): Promise<RespostaDoraIA> {
+  const ultimaReceitaId =
+    ultimasReceitasIds.length > 0 ? ultimasReceitasIds[ultimasReceitasIds.length - 1] : undefined;
+
+  try {
+    const resp: any = await requisicaoApi('/api/dora', {
+      metodo: 'POST',
+      dados: {
+        modulo: 'dora',
+        acao: 'conversar',
+        mensagem,
+        pergunta: mensagem,
+        historico: historico.slice(-10).map((t) => ({
+          autor: t.autor,
+          texto: t.texto,
+        })),
+        lotes_estoque: lotesReais,
+        movimentacoes: movimentacoesReais.slice(0, 60),
+        ultimas_receitas_ids: ultimasReceitasIds,
+      },
+      timeoutMs: 22000,
+    });
+
+    if (resp?.sucesso && resp?.versao_dora === '2.0' && typeof resp?.mensagem === 'string') {
+      const recRaw = resp.receita;
+      let receitaMapeada: ReceitaSugerida | undefined;
+      if (recRaw && typeof recRaw === 'object') {
+        const ingEstoqueStr = Array.isArray(recRaw.ingredientes_estoque)
+          ? recRaw.ingredientes_estoque
+              .map((item: string) => (String(item).startsWith('•') ? item : `• ${item}`))
+              .join('\n')
+          : String(recRaw.ingredientes_estoque_texto || recRaw.ingredientes_estoque || '');
+
+        receitaMapeada = {
+          id: String(recRaw.id || 'receita-web'),
+          titulo: String(recRaw.titulo || 'Receita Sugerida'),
+          rendimento: String(recRaw.rendimento || '25 porções'),
+          tempoPreparo: String(recRaw.tempo_preparo || recRaw.tempoPreparo || '30 min'),
+          ingredientesEstoque: ingEstoqueStr,
+          ingredientesComplementares: String(
+            recRaw.ingredientes_complementares || recRaw.ingredientesComplementares || '',
+          ),
+          modoPreparo: String(recRaw.modo_preparo || recRaw.modoPreparo || ''),
+          dicaDora: String(recRaw.dica_dora || recRaw.dicaDora || ''),
+          fonteNome: String(recRaw.fonte_nome || recRaw.fonteNome || 'Site de Receitas'),
+          fonteUrl: String(recRaw.fonte_url || recRaw.fonteUrl || 'https://www.receiteria.com.br'),
+          origemBusca:
+            recRaw.origem_busca === 'web_tempo_real' ? 'web_tempo_real' : 'catalogo_verificado',
+          scoreMl: typeof recRaw.score_ml === 'number' ? recRaw.score_ml : undefined,
+        };
+      }
+
+      const predsRaw = Array.isArray(resp.predicoes) ? resp.predicoes : undefined;
+      const predicoesMapeadas: PredicaoProdutoML[] | undefined = predsRaw
+        ? predsRaw.map((p: any) => ({
+            nomeProduto: String(p.nome_produto || p.nomeProduto || 'Alimento'),
+            categoria: String(p.categoria || 'Alimentos'),
+            saldoTotal: Number(p.saldo_total ?? p.saldoTotal ?? 0),
+            consumoDiarioEstimado: Number(
+              p.consumo_diario_estimado ?? p.consumoDiarioEstimado ?? 1.0,
+            ),
+            diasAutonomia: Number(p.dias_autonomia ?? p.diasAutonomia ?? 1),
+            menorValidadeDias: Number(p.menor_validade_dias ?? p.menorValidadeDias ?? 999),
+            riscoVencerAntesDeAcabar: Boolean(
+              p.risco_vencer_antes_de_acabar ?? p.riscoVencerAntesDeAcabar,
+            ),
+            precisaReposicaoBreve: Boolean(
+              p.precisa_reposicao_breve ?? p.precisaReposicaoBreve,
+            ),
+            probabilidadeDesperdicio:
+              typeof p.probabilidade_desperdicio === 'number'
+                ? p.probabilidade_desperdicio
+                : undefined,
+            tendencia: p.tendencia,
+            anomaliaConsumo: Boolean(p.anomalia_consumo),
+            nivelConfianca: p.nivel_confianca,
+            prateleiras: Array.isArray(p.prateleiras) ? p.prateleiras : [],
+          }))
+        : undefined;
+
+      return {
+        texto: resp.mensagem,
+        receita: receitaMapeada,
+        predicoes: predicoesMapeadas,
+        atalho: resp.atalho || undefined,
+        sugestoesContinuacao: Array.isArray(resp.sugestoes_continuacao)
+          ? resp.sugestoes_continuacao
+          : undefined,
+        provedorIa: resp.provedor_ia,
+        modeloIa: resp.modelo_ia,
+        confiancaMl: typeof resp.confianca_ml === 'number' ? resp.confianca_ml : undefined,
+        intencao: resp.intencao_detalhada || resp.intencao,
+        algoritmosMl: Array.isArray(resp.algoritmos_ml) ? resp.algoritmos_ml : undefined,
+      };
+    }
+  } catch {
+    // Segue para fallback inteligente local caso sem rede ou backend antigo
+  }
+
+  return responderConversaDora(mensagem, lotesReais, movimentacoesReais, ultimaReceitaId);
 }

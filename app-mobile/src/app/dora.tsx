@@ -4,11 +4,11 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '../context/ThemeContext';
 import { estilosDora } from '../styles/dora.styles';
@@ -18,12 +18,13 @@ import {
   LoteEstoqueDora,
   MovimentacaoEstoqueDora,
   calcularDiasAteVencimento,
-  responderConversaDora,
+  conversarComDora,
 } from '../services/doraService';
 import { DoraHeader } from '../components/dora/DoraHeader';
 import { DoraMessageBubble } from '../components/dora/DoraMessageBubble';
 import { DoraComposer } from '../components/dora/DoraComposer';
 import { DoraAboutModal } from '../components/dora/DoraAboutModal';
+import { DoraQuickPromptsBubble } from '../components/dora/DoraQuickPromptsBubble';
 import {
   AVATAR_DORA_ASSET,
   MensagemChat,
@@ -43,9 +44,9 @@ export default function DoraScreen() {
   const [movimentacoesReais, setMovimentacoesReais] = useState<MovimentacaoEstoqueDora[]>([]);
   const [carregandoEstoque, setCarregandoEstoque] = useState(true);
   const [processandoIa, setProcessandoIa] = useState(false);
-  const [ultimaReceitaId, setUltimaReceitaId] = useState<string | undefined>(undefined);
+  const [ultimasReceitasIds, setUltimasReceitasIds] = useState<string[]>([]);
   const [entradaTexto, setEntradaTexto] = useState('');
-  const [exibirComandosVoz, setExibirComandosVoz] = useState(false);
+  const [perguntasRapidasAbertas, setPerguntasRapidasAbertas] = useState(false);
   const [modalSobreDoraVisivel, setModalSobreDoraVisivel] = useState(false);
   const [historico, setHistorico] = useState<MensagemChat[]>(() => [criarMensagemBoasVindas()]);
 
@@ -56,21 +57,37 @@ export default function DoraScreen() {
     [lotesReais],
   );
 
+  const sugestoesContextuais = useMemo(() => {
+    for (let i = historico.length - 1; i >= 0; i--) {
+      const msg = historico[i];
+      if (msg.autor === 'dora' && Array.isArray(msg.sugestoesContinuacao) && msg.sugestoesContinuacao.length > 0) {
+        return msg.sugestoesContinuacao;
+      }
+    }
+    return [];
+  }, [historico]);
+
   const sincronizarEstoqueEMMovimentacoes = useCallback(async () => {
     setCarregandoEstoque(true);
     try {
-      const resposta: any = await requisicaoApi('/api/estoque', {
-        metodo: 'POST',
-        dados: { modulo: 'estoque', acao: 'consultar_estoque' },
-      });
+      const [respEstoque, respMovs]: any[] = await Promise.all([
+        requisicaoApi('/api/estoque', {
+          metodo: 'POST',
+          dados: { modulo: 'estoque', acao: 'consultar_estoque' },
+        }).catch(() => null),
+        requisicaoApi('/api/estoque', {
+          metodo: 'POST',
+          dados: { modulo: 'estoque', acao: 'consultar_movimentacoes' },
+        }).catch(() => null),
+      ]);
 
-      const listaBruta = Array.isArray(resposta?.lotes)
-        ? resposta.lotes
-        : Array.isArray(resposta?.dados)
-          ? resposta.dados
+      const listaBruta = Array.isArray(respEstoque?.lotes)
+        ? respEstoque.lotes
+        : Array.isArray(respEstoque?.dados)
+          ? respEstoque.dados
           : [];
 
-      if (resposta?.sucesso && Array.isArray(listaBruta)) {
+      if (respEstoque?.sucesso && Array.isArray(listaBruta)) {
         const ativos: LoteEstoqueDora[] = listaBruta
           .filter((l: any) => (Number(l.quantidade_atual_pacote) || 0) > 0)
           .map((l: any) => {
@@ -90,8 +107,10 @@ export default function DoraScreen() {
         setLotesReais(ativos);
       }
 
-      if (Array.isArray(resposta?.movimentacoes)) {
-        setMovimentacoesReais(resposta.movimentacoes);
+      if (Array.isArray(respMovs?.movimentacoes)) {
+        setMovimentacoesReais(respMovs.movimentacoes);
+      } else if (Array.isArray(respEstoque?.movimentacoes)) {
+        setMovimentacoesReais(respEstoque.movimentacoes);
       }
     } catch {
       // Mantém estado local caso offline
@@ -118,8 +137,8 @@ export default function DoraScreen() {
     contadorIdRef.current += 1;
     setHistorico([criarMensagemBoasVindas(String(contadorIdRef.current))]);
     setEntradaTexto('');
-    setUltimaReceitaId(undefined);
-    setExibirComandosVoz(false);
+    setUltimasReceitasIds([]);
+    setPerguntasRapidasAbertas(false);
     setProcessandoIa(false);
     setTimeout(() => {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -133,7 +152,7 @@ export default function DoraScreen() {
 
       const geracaoAtual = geracaoConversaRef.current;
       if (!textoManual) setEntradaTexto('');
-      setExibirComandosVoz(false);
+      setPerguntasRapidasAbertas(false);
 
       contadorIdRef.current += 1;
       const msgUsuario: MensagemChat = {
@@ -143,39 +162,32 @@ export default function DoraScreen() {
         texto: perguntaFinal,
       };
 
+      const historicoPrevio = historico.slice(-10).map((m) => ({
+        autor: m.autor,
+        texto: m.texto,
+      }));
+
       setHistorico((anterior) => [...anterior, msgUsuario]);
       setProcessandoIa(true);
       rolarParaFinal();
 
       try {
-        const respostaLocal = responderConversaDora(
-          perguntaFinal,
+        const resposta = await conversarComDora({
+          mensagem: perguntaFinal,
           lotesReais,
           movimentacoesReais,
-          ultimaReceitaId,
-        );
-
-        if (respostaLocal.receita?.id) {
-          setUltimaReceitaId(respostaLocal.receita.id);
-        }
-
-        try {
-          await requisicaoApi('/api/dora', {
-            metodo: 'POST',
-            dados: {
-              modulo: 'dora',
-              acao: 'processar_pergunta',
-              mensagem: perguntaFinal,
-              pergunta: perguntaFinal,
-              lotes_estoque: lotesReais,
-            },
-            timeoutMs: 6000,
-          });
-        } catch {
-          // Segue com a resposta estruturada local
-        }
+          historico: historicoPrevio,
+          ultimasReceitasIds,
+        });
 
         if (geracaoAtual !== geracaoConversaRef.current) return;
+
+        if (resposta.receita?.id) {
+          const receitaId = resposta.receita.id;
+          setUltimasReceitasIds((prev) =>
+            [...prev.filter((x) => x !== receitaId), receitaId].slice(-5),
+          );
+        }
 
         contadorIdRef.current += 1;
         setHistorico((anterior) => [
@@ -184,11 +196,12 @@ export default function DoraScreen() {
             id: `dora-${contadorIdRef.current}`,
             autor: 'dora',
             horario: obterHorarioAtual(),
-            texto: respostaLocal.texto,
-            receita: respostaLocal.receita,
-            predicoes: respostaLocal.predicoes,
-            atalho: respostaLocal.atalho,
-            sugestoesContinuacao: respostaLocal.sugestoesContinuacao,
+            texto: resposta.texto,
+            receita: resposta.receita,
+            predicoes: resposta.predicoes,
+            atalho: resposta.atalho,
+            sugestoesContinuacao: resposta.sugestoesContinuacao,
+            provedorIa: resposta.provedorIa,
           },
         ]);
         rolarParaFinal();
@@ -214,11 +227,24 @@ export default function DoraScreen() {
         }
       }
     },
-    [entradaTexto, processandoIa, lotesReais, movimentacoesReais, ultimaReceitaId, rolarParaFinal],
+    [
+      entradaTexto,
+      processandoIa,
+      historico,
+      lotesReais,
+      movimentacoesReais,
+      ultimasReceitasIds,
+      rolarParaFinal,
+    ],
   );
 
+  const aoAlterarTexto = useCallback((texto: string) => {
+    setEntradaTexto(texto);
+    setPerguntasRapidasAbertas(false);
+  }, []);
+
   return (
-    <SafeAreaView style={[estilosDora.tela, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosDora.tela, { backgroundColor: 'transparent' }]} edges={['top']}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -228,87 +254,109 @@ export default function DoraScreen() {
           processandoIa={processandoIa}
           carregandoEstoque={carregandoEstoque}
           totalPacotesAtivos={totalPacotesAtivos}
+          totalLotes={lotesReais.length}
           onVoltar={() => roteador.back()}
           onAbrirSobre={() => setModalSobreDoraVisivel(true)}
           onSincronizar={sincronizarEstoqueEMMovimentacoes}
           onLimparConversa={limparConversa}
         />
 
-        <ScrollView
-          ref={scrollRef}
-          style={estilosDora.listaChat}
-          contentContainerStyle={estilosDora.listaChatConteudo}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={estilosDora.divisorDataWrapper}>
-            <View style={[estilosDora.divisorDataPill, { backgroundColor: coresChat.divisorBg }]}>
-              <Text
-                style={[
-                  estilosDora.divisorDataTexto,
-                  { color: coresChat.divisorTexto, fontSize: 10.5 * fontScale },
-                ]}
-              >
-                HOJE • DOAR & GUARDAR
-              </Text>
-            </View>
-          </View>
-
-          {historico.map((msg, indice) => (
-            <DoraMessageBubble
-              key={msg.id}
-              mensagem={msg}
-              ehUltimaMensagem={indice === historico.length - 1}
-              coresChat={coresChat}
-              onAbrirSobre={() => setModalSobreDoraVisivel(true)}
-              onNavegarAtalho={(rota) => roteador.push(rota as any)}
-              onSelecionarSugestao={(sug) => enviarMensagem(sug)}
-            />
-          ))}
-
-          {processandoIa && (
-            <View style={estilosDora.linhaMensagemDora}>
-              <Image
-                source={AVATAR_DORA_ASSET}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  borderWidth: 1.5,
-                  borderColor: '#10B981',
-                  backgroundColor: '#D1FAE5',
-                }}
-                resizeMode="cover"
-                accessibilityLabel="Avatar da assistente Dora"
-              />
+        <View style={estilosDora.areaChatContainer}>
+          <ScrollView
+            ref={scrollRef}
+            style={estilosDora.listaChat}
+            contentContainerStyle={estilosDora.listaChatConteudo}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={estilosDora.divisorDataWrapper}>
               <View
                 style={[
-                  estilosDora.balaoDora,
+                  estilosDora.divisorDataPill,
                   {
-                    backgroundColor: coresChat.balaoDoraBg,
-                    borderColor: coresChat.balaoDoraBorda,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 8,
+                    backgroundColor: coresChat.divisorBg,
+                    borderColor: coresChat.divisorBorda,
                   },
                 ]}
               >
-                <ActivityIndicator size="small" color="#10B981" />
-                <Text style={{ color: theme.subtext, fontSize: 12 * fontScale, fontWeight: '600' }}>
-                  Dora está preparando a resposta...
+                <Text
+                  style={[
+                    estilosDora.divisorDataTexto,
+                    { color: coresChat.divisorTexto, fontSize: 10.5 * fontScale },
+                  ]}
+                >
+                  HOJE • DOAR & GUARDAR
                 </Text>
               </View>
             </View>
-          )}
-        </ScrollView>
+
+            {historico.map((msg) => (
+              <DoraMessageBubble
+                key={msg.id}
+                mensagem={msg}
+                coresChat={coresChat}
+                onAbrirSobre={() => setModalSobreDoraVisivel(true)}
+                onNavegarAtalho={(rota) => roteador.push(rota as any)}
+              />
+            ))}
+
+            {processandoIa && (
+              <View style={estilosDora.linhaMensagemDora}>
+                <Image
+                  source={AVATAR_DORA_ASSET}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    borderWidth: 1.5,
+                    borderColor: theme.secondary,
+                    backgroundColor: theme.surface,
+                  }}
+                  resizeMode="cover"
+                  accessibilityLabel="Avatar da assistente Dora"
+                />
+                <View
+                  style={[
+                    estilosDora.balaoDora,
+                    {
+                      backgroundColor: coresChat.balaoDoraBg,
+                      borderColor: coresChat.balaoDoraBorda,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                    },
+                  ]}
+                >
+                  <ActivityIndicator size="small" color={theme.primary} />
+                  <Text
+                    style={{
+                      color: theme.subtext,
+                      fontSize: 12 * fontScale,
+                      fontWeight: '600',
+                    }}
+                  >
+                    Dora está analisando e preparando a resposta...
+                  </Text>
+                </View>
+              </View>
+            )}
+          </ScrollView>
+
+          <DoraQuickPromptsBubble
+            aberto={perguntasRapidasAbertas}
+            desabilitado={processandoIa}
+            sugestoesContextuais={sugestoesContextuais}
+            coresChat={coresChat}
+            onAlternar={setPerguntasRapidasAbertas}
+            onSelecionarPergunta={(texto) => enviarMensagem(texto)}
+          />
+        </View>
 
         <DoraComposer
           entradaTexto={entradaTexto}
           processandoIa={processandoIa}
-          exibirComandosVoz={exibirComandosVoz}
           coresChat={coresChat}
-          onChangeTexto={setEntradaTexto}
-          onToggleComandosVoz={() => setExibirComandosVoz((v) => !v)}
+          onChangeTexto={aoAlterarTexto}
           onEnviar={enviarMensagem}
         />
       </KeyboardAvoidingView>

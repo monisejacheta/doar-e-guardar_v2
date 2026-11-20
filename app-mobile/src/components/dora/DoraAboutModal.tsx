@@ -13,6 +13,7 @@ interface DoraAboutModalProps {
 }
 
 function DoraGreetingVideo() {
+  const { theme } = useAppTheme();
   const [erroVideo, setErroVideo] = useState(false);
 
   const player = useVideoPlayer(VIDEO_DORA_GREETING_ASSET, (instancia) => {
@@ -42,7 +43,10 @@ function DoraGreetingVideo() {
     return (
       <Image
         source={AVATAR_DORA_ASSET}
-        style={estilosDora.modalSobreImagem}
+        style={[
+          estilosDora.modalSobreImagem,
+          { borderColor: theme.secondary, backgroundColor: theme.background },
+        ]}
         resizeMode="cover"
         accessibilityLabel="Foto da assistente Dora"
       />
@@ -50,7 +54,16 @@ function DoraGreetingVideo() {
   }
 
   return (
-    <View style={[estilosDora.modalSobreImagem, { overflow: 'hidden' }]}>
+    <View
+      style={[
+        estilosDora.modalSobreImagem,
+        {
+          overflow: 'hidden',
+          borderColor: theme.secondary,
+          backgroundColor: theme.background,
+        },
+      ]}
+    >
       <VideoView
         player={player}
         style={{ width: '100%', height: '100%' }}
@@ -94,7 +107,7 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: coresChat.tituloBloco, fontSize: 20 * fontScale },
                 ]}
               >
-                Oi! Eu sou a Dora 👋
+                Oi! Eu sou a Dora
               </Text>
               <Text
                 style={[
@@ -102,7 +115,7 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: coresChat.subtituloBloco, fontSize: 12.5 * fontScale },
                 ]}
               >
-                Assistente Inteligente • Doar & Guardar
+                IA & Machine Learning • Doar & Guardar
               </Text>
             </View>
 
@@ -112,6 +125,7 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                 {
                   backgroundColor: coresChat.modalFalaBg,
                   borderColor: coresChat.modalFalaBorda,
+                  borderLeftColor: theme.secondary,
                 },
               ]}
             >
@@ -121,13 +135,13 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: theme.text, fontSize: 13.5 * fontScale },
                 ]}
               >
-                Eu sou a assistente virtual do{' '}
+                Eu sou a assistente inteligente do{' '}
                 <Text style={{ fontWeight: '800', color: coresChat.tituloBloco }}>
                   Doar & Guardar
                 </Text>
-                , criada para ajudar você e toda a equipe da{' '}
-                <Text style={{ fontWeight: '800' }}>Casa da Criança</Text> a cuidar do estoque de
-                alimentos com praticidade e sem desperdícios!
+                , criada para apoiar a equipe da{' '}
+                <Text style={{ fontWeight: '800' }}>Casa da Criança</Text> na gestão do estoque e
+                aproveitamento dos alimentos!
               </Text>
 
               <Text
@@ -141,7 +155,7 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   },
                 ]}
               >
-                Veja o que eu consigo fazer por você no sistema:
+                O que faço com IA e Machine Learning:
               </Text>
 
               <Text
@@ -150,8 +164,8 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: theme.text, fontSize: 13 * fontScale },
                 ]}
               >
-                • <Text style={{ fontWeight: '800' }}>Sugerir receitas reais:</Text> olho o que já
-                temos na despensa e indico preparos compatíveis usando ingredientes do estoque.
+                • <Text style={{ fontWeight: '800' }}>Conversa em linguagem natural:</Text>{' '}
+                respondo dúvidas sobre todo o estoque, lotes, campanhas e funções do app.
               </Text>
               <Text
                 style={[
@@ -159,8 +173,8 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: theme.text, fontSize: 13 * fontScale },
                 ]}
               >
-                • <Text style={{ fontWeight: '800' }}>Avisar sobre validades:</Text> mostro quais
-                produtos e lotes vencem primeiro para garantirmos que nada estrague.
+                • <Text style={{ fontWeight: '800' }}>Receitas reais na internet:</Text> pesquiso
+                preparos em sites culinários usando os alimentos disponíveis no estoque.
               </Text>
               <Text
                 style={[
@@ -168,8 +182,8 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: theme.text, fontSize: 13 * fontScale },
                 ]}
               >
-                • <Text style={{ fontWeight: '800' }}>Prever o consumo:</Text> calculo a duração
-                estimada dos alimentos e aviso quando algum item precisa de reposição.
+                • <Text style={{ fontWeight: '800' }}>Previsão inteligente (ML):</Text> analiso o
+                ritmo de saída, autonomia em dias e probabilidade de risco de desperdício.
               </Text>
               <Text
                 style={[
@@ -177,23 +191,14 @@ export function DoraAboutModal({ visible, coresChat, onClose }: DoraAboutModalPr
                   { color: theme.text, fontSize: 13 * fontScale },
                 ]}
               >
-                • <Text style={{ fontWeight: '800' }}>Localizar nas prateleiras:</Text> informo
-                exatamente em qual armário ou geladeira cada lote está guardado.
-              </Text>
-              <Text
-                style={[
-                  estilosDora.modalSobreTextoFala,
-                  { color: theme.text, fontSize: 13 * fontScale },
-                ]}
-              >
-                • <Text style={{ fontWeight: '800' }}>Guiar pelo aplicativo:</Text> tiro dúvidas
-                sobre cadastros, saídas e movimentações com atalhos diretos para as telas.
+                • <Text style={{ fontWeight: '800' }}>Guias e atalhos:</Text> explico entradas,
+                baixas com trava PERDA, transferências entre prateleiras e conferência física.
               </Text>
             </View>
 
             <TouchableOpacity
               onPress={onClose}
-              style={estilosDora.modalSobreBotaoAcao}
+              style={[estilosDora.modalSobreBotaoAcao, { backgroundColor: theme.secondary }]}
               accessibilityRole="button"
               accessibilityLabel="Entendi, voltar para a conversa com a Dora"
             >
