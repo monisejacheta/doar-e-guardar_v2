@@ -236,20 +236,22 @@ export default function StockRemoveScreen() {
   // Força a captura do frame atual ou engatilha a confirmação manual caso o scanner automático falhe
   const handleForcarLeituraSaida = async () => {
     setForcandoLeitura(true);
+    let sub: { remove: () => void } | null = null;
     try {
       if (Platform.OS === 'android' && CameraView.isModernBarcodeScannerAvailable) {
         leituraProcessadaRef.current = false;
-        const sub = CameraView.onModernBarcodeScanned((event) => {
+        sub = CameraView.onModernBarcodeScanned((event) => {
           sub?.remove();
           aoEscanearCodigoParaSaida(event);
         });
         await CameraView.launchScanner({
-          barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39'],
+          barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'itf14', 'qr'],
         });
         setForcandoLeitura(false);
         return;
       }
     } catch (e) {
+      sub?.remove();
       console.warn('[Forçar Leitura Saída] Erro:', e);
     }
     setForcandoLeitura(false);

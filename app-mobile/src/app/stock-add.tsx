@@ -450,10 +450,11 @@ export default function StockAddScreen() {
   // Força a leitura do frame atual ou engatilha a confirmação manual caso o scanner automático falhe por foco ou iluminação
   const handleForcarLeituraCadastro = async () => {
     setForcandoLeitura(true);
+    let sub: { remove: () => void } | null = null;
     try {
       if (Platform.OS === 'android' && CameraView.isModernBarcodeScannerAvailable) {
         leituraProcessadaRef.current = false;
-        const sub = CameraView.onModernBarcodeScanned((event) => {
+        sub = CameraView.onModernBarcodeScanned((event) => {
           sub?.remove();
           aoLerCodigoCamera(event);
         });
@@ -464,6 +465,7 @@ export default function StockAddScreen() {
         return;
       }
     } catch (err: any) {
+      sub?.remove();
       console.warn('[Forçar Leitura Entrada] Erro:', err);
     }
     setForcandoLeitura(false);
