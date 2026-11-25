@@ -54,7 +54,7 @@
           <i id="icone-sync-locais" class="ph-bold ph-arrows-clockwise text-sm shrink-0"></i>
           <span>Atualizar</span>
         </button>
-        <button type="button" onclick="abrirModalNovoLocal()" class="flex-1 sm:flex-initial w-28 inline-flex items-center justify-center gap-1.5 bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 font-bold px-3 py-1.5 rounded-xl transition shadow-sm border border-emerald-200 text-xs">
+        <button type="button" onclick="abrirModalNovoLocal()" class="flex-1 sm:flex-initial w-32 inline-flex items-center justify-center gap-1.5 bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 font-bold px-3 py-1.5 rounded-xl transition shadow-sm border border-emerald-200 text-xs">
           <i class="ph-bold ph-plus-circle text-sm text-emerald-700 shrink-0"></i>
           <span>Novo Local</span>
         </button>
@@ -62,13 +62,23 @@
     </header>
 
     <!-- Resumo Rápido Compacto -->
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-stretch" aria-label="Resumo dos Locais">
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 items-stretch" aria-label="Resumo dos Locais">
       <div class="h-full bg-pastelBlue/60 border border-pastelBlue px-3.5 py-2.5 rounded-xl shadow-sm flex items-center justify-between gap-2">
         <div class="min-w-0 flex-1">
-          <span class="text-[10px] font-bold uppercase tracking-wide text-brandBlue block truncate">Total de Locais</span>
-          <h3 id="stat-total-locais" class="text-lg font-extrabold text-brandBlue leading-tight truncate">--</h3>
+          <span class="text-[10px] font-bold uppercase tracking-wide text-brandBlue block truncate">Armários / Geladeiras</span>
+          <h3 id="stat-total-moveis" class="text-lg font-extrabold text-brandBlue leading-tight truncate">--</h3>
         </div>
         <div class="w-8 h-8 bg-white text-brandBlue rounded-lg flex items-center justify-center text-base shadow-sm shrink-0">
+          <i class="ph-fill ph-stack"></i>
+        </div>
+      </div>
+
+      <div class="h-full bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl shadow-sm flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <span class="text-[10px] font-bold uppercase tracking-wide text-brandBlue block truncate">Total de Prateleiras</span>
+          <h3 id="stat-total-locais" class="text-lg font-extrabold text-brandBlue leading-tight truncate">--</h3>
+        </div>
+        <div class="w-8 h-8 bg-pastelBlue text-brandBlue rounded-lg flex items-center justify-center text-base shadow-sm shrink-0">
           <i class="ph-fill ph-archive-box"></i>
         </div>
       </div>
@@ -97,20 +107,29 @@
     <!-- Filtros Compactos -->
     <section class="bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-sm">
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-        <div class="md:col-span-6">
-          <label for="busca-local" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Buscar armário, geladeira ou ambiente</label>
+        <div class="md:col-span-5">
+          <label for="busca-local" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Buscar armário, geladeira, prateleira ou ambiente</label>
           <div class="relative">
             <i class="ph ph-magnifying-glass absolute left-2.5 top-2 text-slate-400 text-sm"></i>
-            <input type="text" id="busca-local" oninput="renderizarGridLocais()" placeholder="Ex: Armário A, Geladeira, Cozinha..." class="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brandBlue">
+            <input type="text" id="busca-local" oninput="renderizarGridLocais()" placeholder="Ex: Armário A, Geladeira, Prateleira 1..." class="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brandBlue">
           </div>
         </div>
 
-        <div class="md:col-span-4">
+        <div class="md:col-span-3">
           <label for="filtro-tipo-local" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Tipo de Local</label>
           <select id="filtro-tipo-local" onchange="renderizarGridLocais()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brandBlue">
             <option value="TODOS">Todos os tipos</option>
             <option value="armário">Armários</option>
             <option value="geladeira">Geladeiras</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label for="filtro-ocupacao-local" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Ocupação</label>
+          <select id="filtro-ocupacao-local" onchange="renderizarGridLocais()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brandBlue">
+            <option value="TODOS">Todas</option>
+            <option value="EM_USO">Com produtos</option>
+            <option value="LIVRES">Somente livres</option>
           </select>
         </div>
 
@@ -124,9 +143,9 @@
 
     <div id="alerta-locais" class="hidden p-3 rounded-xl border font-semibold text-xs flex items-center justify-between gap-3"></div>
 
-    <!-- Grade de Locais -->
-    <section id="grid-locais-armazenamento" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-start">
-      <div class="md:col-span-2 xl:col-span-3 bg-white p-8 rounded-2xl border border-slate-200 text-center text-brandBlue font-semibold text-xs">
+    <!-- Grade de Locais Agrupada por Armário / Geladeira -->
+    <section id="grid-locais-armazenamento" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div class="lg:col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center text-brandBlue font-semibold text-xs">
         <i class="ph ph-spinner-gap text-2xl animate-spin inline-block mb-1"></i><br>
         Carregando armários e geladeiras...
       </div>
@@ -134,61 +153,113 @@
 
   </main>
 
-  <!-- MODAL CRIAR / EDITAR LOCAL -->
+  <!-- MODAL CRIAR / EDITAR LOCAL (COM SUPORTE A MÚLTIPLAS PRATELEIRAS) -->
   <div id="modal-local-armazenamento" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
-    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-6 relative transform scale-95 transition-transform duration-300">
-      <button type="button" onclick="fecharModal('modal-local-armazenamento')" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+    <div class="bg-white rounded-3xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 relative transform scale-95 transition-transform duration-300">
+      <button type="button" onclick="fecharModal('modal-local-armazenamento')" aria-label="Fechar modal" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
         <i class="ph ph-x text-lg"></i>
       </button>
 
-      <div class="mb-4">
+      <div class="mb-4 pr-8">
         <h3 id="titulo-modal-local" class="text-xl font-bold text-brandBlue">Novo Local</h3>
-        <p class="text-slate-500 text-xs mt-0.5">Cadastre ou atualize um armário ou geladeira da instituição.</p>
+        <p id="subtitulo-modal-local" class="text-slate-500 text-xs mt-0.5">Cadastre um armário ou geladeira com uma ou mais prateleiras e gavetas.</p>
       </div>
 
       <div class="p-3 rounded-xl bg-pastelYellow/60 border border-pastelYellow text-[11px] font-medium text-yellow-900 mb-4">
-        São permitidos apenas locais do tipo <strong>Armário</strong> ou <strong>Geladeira</strong>.
+        São permitidos apenas locais do tipo <strong>Armário</strong> ou <strong>Geladeira</strong> (sem ruas ou corredores).
       </div>
+
+      <div id="erro-modal-local" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] font-semibold mb-3"></div>
 
       <form onsubmit="salvarLocalAws(event)" class="space-y-3.5">
         <input type="hidden" id="local-id-edit">
 
-        <div>
-          <label for="local-nome-movel" class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Nome do Armário ou Geladeira *</label>
-          <input type="text" id="local-nome-movel" required placeholder="Ex: Armário C ou Geladeira 2" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
-        </div>
-
-        <div>
-          <label for="local-sublocal" class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Prateleira ou Gaveta *</label>
-          <input type="text" id="local-sublocal" required placeholder="Ex: Prateleira 1 ou Gaveta Inferior" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
-        </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="local-tipo" class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Tipo *</label>
-            <select id="local-tipo" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+            <select id="local-tipo" onchange="atualizarAmbientePadraoPorTipo()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
               <option value="armário">Armário</option>
               <option value="geladeira">Geladeira</option>
             </select>
           </div>
           <div>
             <label for="local-ambiente" class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Ambiente *</label>
-            <input type="text" id="local-ambiente" required value="Despensa Principal" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+            <input type="text" id="local-ambiente" required oninput="limparErroModalLocal()" value="Despensa Principal" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
           </div>
+        </div>
+
+        <div>
+          <label for="local-nome-movel" class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Nome do Armário ou Geladeira *</label>
+          <input type="text" id="local-nome-movel" required oninput="limparErroModalLocal()" placeholder="Ex: Armário C ou Geladeira 2" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+        </div>
+
+        <div id="secao-prateleiras-modal" class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label id="label-prateleiras-modal" class="block text-[11px] font-bold text-brandBlue uppercase">Prateleiras ou Gavetas *</label>
+            <div class="flex items-center gap-2">
+              <span id="contador-prateleiras-modal" class="text-[11px] font-extrabold text-brandBlue bg-pastelBlue/70 px-2 py-0.5 rounded-md">1 prateleira</span>
+              <button type="button" id="btn-adicionar-prateleira" onclick="adicionarCampoPrateleiraModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-[11px] transition">
+                <i class="ph-bold ph-plus"></i> Adicionar prateleira
+              </button>
+            </div>
+          </div>
+
+          <div id="lista-sublocais-modal" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+
+          <p id="dica-multiplas-prateleiras" class="text-[11px] text-slate-500">
+            Você pode cadastrar várias prateleiras ou gavetas para este mesmo local de uma só vez.
+          </p>
         </div>
 
         <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
           <button type="button" onclick="fecharModal('modal-local-armazenamento')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs">Cancelar</button>
           <button type="submit" id="btn-salvar-local" class="px-5 py-2 rounded-xl bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 border border-emerald-200 font-bold text-xs shadow-sm transition">
-            Salvar Local
+            Salvar Prateleira
           </button>
         </div>
       </form>
     </div>
   </div>
 
-  <script src="../../public/js/admin.js?v=7"></script>
-  <script src="../../public/js/admin-locais.js?v=8"></script>
+  <!-- MODAL CONFIRMAR EXCLUSÃO DE PRATELEIRA -->
+  <div id="modal-excluir-local" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-6 relative transform scale-95 transition-transform duration-300">
+      <button type="button" onclick="fecharModal('modal-excluir-local')" aria-label="Fechar confirmação" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+        <i class="ph ph-x text-lg"></i>
+      </button>
+
+      <div class="flex items-start gap-3 mb-4 pr-6">
+        <div class="w-10 h-10 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+          <i class="ph-bold ph-trash text-xl"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-red-700">Remover Prateleira</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Esta ação removerá o compartimento vazio da lista de locais da AWS.</p>
+        </div>
+      </div>
+
+      <input type="hidden" id="excluir-local-id">
+
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 mb-3 space-y-1">
+        <p id="excluir-local-nome" class="text-sm font-bold text-brandBlue break-words"></p>
+        <p id="excluir-local-detalhe" class="text-[11px] text-slate-500"></p>
+      </div>
+
+      <div id="erro-modal-excluir" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] font-semibold mb-3"></div>
+
+      <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+        <button type="button" onclick="fecharModal('modal-excluir-local')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-excluir-local" onclick="confirmarExclusaoLocalAws()" class="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-sm transition">
+          Sim, Excluir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../public/js/admin.js?v=8"></script>
+  <script src="../../public/js/admin-locais.js?v=9"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       renderizarSidebarAdmin('locais-armazenamento');

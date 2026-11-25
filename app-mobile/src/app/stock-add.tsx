@@ -16,7 +16,7 @@ import {
   Platform,
   Vibration,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useAppTheme } from '../context/ThemeContext';
@@ -28,16 +28,14 @@ import { requisicaoApi } from '../services/api';
 import { auth } from '../services/firebaseConfig';
 import {
   CategoriaAlimentoItem,
-  CATEGORIAS_PADRAO_SISTEMA,
   alternarVisibilidadeCategoria,
   carregarCategoriasComEstado,
   criarEPersistirCategoria,
 } from '../services/categoriesService';
 import { converterParaIso, estaVencido } from '../utils/dateValidation';
 import {
-  LOCAIS_HOMOLOGADOS_PADRAO,
+  LocalArmazenamento,
   carregarPrateleirasAws,
-  resolverPrateleiraPorDescricaoOuId,
 } from '../services/storageLocations';
 
 interface ProdutoRetornadoApi {
@@ -86,8 +84,6 @@ const CATEGORIAS_INSTITUCIONAIS = [
   'Óleos e Gorduras',
   'Higiene e Limpeza',
 ];
-
-const LOCAIS_PADRAO_HOMOLOGADOS = LOCAIS_HOMOLOGADOS_PADRAO.map((l) => l.local_descricao);
 
 const inferirCategoriaAlimento = (nome: string, categoriaApi?: string): string => {
   if (categoriaApi && CATEGORIAS_INSTITUCIONAIS.includes(categoriaApi)) {
@@ -178,8 +174,13 @@ export default function StockAddScreen() {
   const [numeroLote, setNumeroLote] = useState('');
   const [quantidadePacotes, setQuantidadePacotes] = useState('');
   const [dataValidade, setDataValidade] = useState('');
-  const [locaisDisponiveis, setLocaisDisponiveis] = useState<string[]>([]);
-  const [localArmazenamento, setLocalArmazenamento] = useState('');
+  const [locaisDisponiveis, setLocaisDisponiveis] = useState<LocalArmazenamento[]>([]);
+  const [localSelecionadoId, setLocalSelecionadoId] = useState('');
+
+  const localSelecionado = useMemo(
+    () => locaisDisponiveis.find((l) => l.id_local_armazenamento === localSelecionadoId) || null,
+    [locaisDisponiveis, localSelecionadoId]
+  );
 
   // Filtros e Organização dos Locais de Armazenamento
   const [filtroTipoLocal, setFiltroTipoLocal] = useState<'TODOS' | 'armário' | 'geladeira'>('TODOS');
@@ -212,13 +213,16 @@ export default function StockAddScreen() {
   const carregarLocaisDoBackend = useCallback(async () => {
     try {
       const reconciliacao = await carregarPrateleirasAws();
-      const descricoes = reconciliacao.locais.map((l) => l.local_descricao);
-      setLocaisDisponiveis(descricoes);
-      setLocalArmazenamento((atual) =>
-        descricoes.includes(atual) ? atual : (descricoes[0] || '')
+      const lista = reconciliacao.locais;
+      setLocaisDisponiveis(lista);
+      setLocalSelecionadoId((atual) =>
+        lista.some((l) => l.id_local_armazenamento === atual)
+          ? atual
+          : lista[0]?.id_local_armazenamento || ''
       );
     } catch {
       setLocaisDisponiveis([]);
+      setLocalSelecionadoId('');
     }
   }, []);
 
@@ -317,53 +321,46 @@ export default function StockAddScreen() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void carregarLocaisDoBackend();
       void carregarCategoriasDoBackend();
     }, 0);
     return () => clearTimeout(timer);
-  }, [carregarLocaisDoBackend, carregarCategoriasDoBackend]);
+  }, [carregarCategoriasDoBackend]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(() => {
+        void carregarLocaisDoBackend();
+      }, 0);
+      return () => clearTimeout(timer);
+    }, [carregarLocaisDoBackend])
+  );
 
   // Estruturação organizada dos locais de armazenamento para facilitar a navegação
-  const parsedLocais = useMemo(() => {
-    return locaisDisponiveis.map((locDesc) => {
-      const partes = locDesc.split(' - ');
-      const equipamento = partes[0]?.trim() || locDesc;
-      const compartimento = partes.slice(1).join(' - ').trim() || 'Compartimento Único';
-      const ehGeladeira = locDesc.toLowerCase().includes('geladeira');
-      const tipo = ehGeladeira ? 'geladeira' : 'armário';
-      return {
-        descricao: locDesc,
-        equipamento,
-        compartimento,
-        tipo,
-      };
-    });
-  }, [locaisDisponiveis]);
-
   const locaisFiltrados = useMemo(() => {
-    return parsedLocais.filter((item) => {
-      if (filtroTipoLocal !== 'TODOS' && item.tipo !== filtroTipoLocal) {
+    return locaisDisponiveis.filter((item) => {
+      if (filtroTipoLocal !== 'TODOS' && item.tipo_local !== filtroTipoLocal) {
         return false;
       }
       if (buscaLocal.trim()) {
         const termo = buscaLocal.trim().toLowerCase();
         return (
-          item.descricao.toLowerCase().includes(termo) ||
-          item.equipamento.toLowerCase().includes(termo) ||
-          item.compartimento.toLowerCase().includes(termo)
+          item.local_descricao.toLowerCase().includes(termo) ||
+          item.nome_local.toLowerCase().includes(termo) ||
+          item.sublocal_compartimento.toLowerCase().includes(termo)
         );
       }
       return true;
     });
-  }, [parsedLocais, filtroTipoLocal, buscaLocal]);
+  }, [locaisDisponiveis, filtroTipoLocal, buscaLocal]);
 
   const gruposEquipamentos = useMemo(() => {
-    const grupos: Record<string, typeof locaisFiltrados> = {};
+    const grupos: Record<string, LocalArmazenamento[]> = {};
     locaisFiltrados.forEach((item) => {
-      if (!grupos[item.equipamento]) {
-        grupos[item.equipamento] = [];
+      const chave = item.nome_local || item.local_descricao;
+      if (!grupos[chave]) {
+        grupos[chave] = [];
       }
-      grupos[item.equipamento].push(item);
+      grupos[chave].push(item);
     });
     return grupos;
   }, [locaisFiltrados]);
@@ -608,10 +605,16 @@ export default function StockAddScreen() {
         ? `${nomebase} (${marcaLimpa})`
         : nomebase;
 
+    if (!localSelecionado) {
+      Alert.alert(
+        'Prateleira Obrigatória',
+        'Selecione ou cadastre uma prateleira de armazenamento antes de salvar o lote.'
+      );
+      return;
+    }
+
     const usuarioResponsavel =
       auth.currentUser?.email || auth.currentUser?.displayName || auth.currentUser?.uid || 'operador';
-
-    const prateleiraResolvida = resolverPrateleiraPorDescricaoOuId(localArmazenamento);
 
     const payloadLote = {
       id_lote_produto: `lote_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -628,8 +631,8 @@ export default function StockAddScreen() {
       data_entrada_lote: new Date().toISOString().slice(0, 10),
       data_validade_lote: validadeIso,
       status_validade_lote: 'regular',
-      id_local_armazenamento: prateleiraResolvida.id_local_armazenamento,
-      local_descricao: prateleiraResolvida.local_descricao,
+      id_local_armazenamento: localSelecionado.id_local_armazenamento,
+      local_descricao: localSelecionado.local_descricao,
       url_foto_produto: urlFotoProduto,
       gravar_novo_produto: !produtoExistenteNoBanco,
       id_usuario: usuarioResponsavel,
@@ -657,7 +660,7 @@ export default function StockAddScreen() {
           numero_lote: numeroLote.trim().toUpperCase(),
           quantidade: qtd,
           validade: dataValidade,
-          local: localArmazenamento,
+          local: localSelecionado.local_descricao,
           url_foto: urlFotoProduto,
         });
         setTipoFeedback('sucesso');
@@ -1316,17 +1319,50 @@ export default function StockAddScreen() {
               </View>
             )}
 
-            <Text style={{ fontSize: 13 * fontScale, fontWeight: '700', color: theme.text, marginBottom: 6, marginTop: 4 }}>
-              Local de Armazenamento (Armário / Geladeira):
-            </Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 6,
+                marginTop: 4,
+                gap: 8,
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 13 * fontScale, fontWeight: '700', color: theme.text }}>
+                Local de Armazenamento (Armário / Geladeira):
+              </Text>
+              <TouchableOpacity
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Gerenciar prateleiras e armários"
+                onPress={() => roteador.push('/settings-storage' as any)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: theme.primary,
+                  backgroundColor: theme.background,
+                }}
+              >
+                <Feather name="layers" size={13} color={theme.primary} />
+                <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 11.5 * fontScale }}>
+                  Gerenciar
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             {/* Card de Destaque com o Local Selecionado */}
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                backgroundColor: '#ECFDF5',
-                borderColor: '#10B981',
+                backgroundColor: localSelecionado ? '#ECFDF5' : '#FFFBEB',
+                borderColor: localSelecionado ? '#10B981' : '#F59E0B',
                 borderWidth: 1.5,
                 borderRadius: 12,
                 paddingVertical: 10,
@@ -1335,28 +1371,52 @@ export default function StockAddScreen() {
               }}
             >
               <Feather
-                name={localArmazenamento.toLowerCase().includes('geladeira') ? 'thermometer' : 'archive'}
+                name={localSelecionado?.tipo_local === 'geladeira' ? 'thermometer' : 'archive'}
                 size={18}
-                color="#059669"
+                color={localSelecionado ? '#059669' : '#D97706'}
                 style={{ marginRight: 10 }}
               />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 10.5 * fontScale, color: '#047857', fontWeight: '600' }}>
+                <Text
+                  style={{
+                    fontSize: 10.5 * fontScale,
+                    color: localSelecionado ? '#047857' : '#B45309',
+                    fontWeight: '600',
+                  }}
+                >
                   Local Selecionado para este Lote:
                 </Text>
-                <Text style={{ fontSize: 13 * fontScale, color: '#065F46', fontWeight: '800' }}>
-                  {localArmazenamento}
+                <Text
+                  style={{
+                    fontSize: 13 * fontScale,
+                    color: localSelecionado ? '#065F46' : '#92400E',
+                    fontWeight: '800',
+                  }}
+                >
+                  {localSelecionado ? localSelecionado.local_descricao : 'Nenhuma prateleira selecionada'}
                 </Text>
               </View>
-              <Feather name="check-circle" size={18} color="#059669" />
+              <Feather
+                name={localSelecionado ? 'check-circle' : 'alert-circle'}
+                size={18}
+                color={localSelecionado ? '#059669' : '#D97706'}
+              />
             </View>
 
             {/* Abas Rápidas por Tipo: Todos, Armários, Geladeiras */}
             <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
               {[
-                { chave: 'TODOS', rotulo: `Todos (${parsedLocais.length})`, icon: 'layers' },
-                { chave: 'armário', rotulo: `Armários (${parsedLocais.filter((l) => l.tipo === 'armário').length})`, icon: 'archive' },
-                { chave: 'geladeira', rotulo: `Geladeiras (${parsedLocais.filter((l) => l.tipo === 'geladeira').length})`, icon: 'thermometer' },
+                { chave: 'TODOS', rotulo: `Todos (${locaisDisponiveis.length})`, icon: 'layers' },
+                {
+                  chave: 'armário',
+                  rotulo: `Armários (${locaisDisponiveis.filter((l) => l.tipo_local === 'armário').length})`,
+                  icon: 'archive',
+                },
+                {
+                  chave: 'geladeira',
+                  rotulo: `Geladeiras (${locaisDisponiveis.filter((l) => l.tipo_local === 'geladeira').length})`,
+                  icon: 'thermometer',
+                },
               ].map((aba) => {
                 const ativo = filtroTipoLocal === aba.chave;
                 return (
@@ -1429,14 +1489,38 @@ export default function StockAddScreen() {
             {/* Lista Organizada em Blocos por Equipamento */}
             <View style={{ gap: 10, marginBottom: 16 }}>
               {Object.keys(gruposEquipamentos).length === 0 ? (
-                <View style={{ padding: 14, alignItems: 'center', backgroundColor: '#F9FAFB', borderRadius: 10 }}>
-                  <Text style={{ fontSize: 12 * fontScale, color: theme.subtext }}>
-                    Nenhum compartimento encontrado para o filtro aplicado.
+                <View style={{ padding: 14, alignItems: 'center', backgroundColor: '#F9FAFB', borderRadius: 10, gap: 10 }}>
+                  <Text style={{ fontSize: 12 * fontScale, color: theme.subtext, textAlign: 'center' }}>
+                    {locaisDisponiveis.length === 0
+                      ? 'Nenhuma prateleira cadastrada na AWS ainda.'
+                      : 'Nenhum compartimento encontrado para o filtro aplicado.'}
                   </Text>
+                  {locaisDisponiveis.length === 0 && (
+                    <TouchableOpacity
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cadastrar prateleira"
+                      onPress={() => roteador.push('/settings-storage' as any)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        paddingHorizontal: 14,
+                        paddingVertical: 9,
+                        borderRadius: 10,
+                        backgroundColor: theme.primary,
+                      }}
+                    >
+                      <Feather name="plus" size={14} color="#FFFFFF" />
+                      <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 * fontScale }}>
+                        Cadastrar Prateleira
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               ) : (
                 Object.entries(gruposEquipamentos).map(([nomeEquip, compartimentos]) => {
-                  const ehGeladeira = nomeEquip.toLowerCase().includes('geladeira');
+                  const ehGeladeira = compartimentos[0]?.tipo_local === 'geladeira';
                   return (
                     <View
                       key={nomeEquip}
@@ -1465,11 +1549,11 @@ export default function StockAddScreen() {
 
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                         {compartimentos.map((item) => {
-                          const selecionado = localArmazenamento === item.descricao;
+                          const selecionado = localSelecionadoId === item.id_local_armazenamento;
                           return (
                             <TouchableOpacity
-                              key={item.descricao}
-                              onPress={() => setLocalArmazenamento(item.descricao)}
+                              key={item.id_local_armazenamento}
+                              onPress={() => setLocalSelecionadoId(item.id_local_armazenamento)}
                               style={{
                                 paddingVertical: 7,
                                 paddingHorizontal: 10,
@@ -1490,7 +1574,7 @@ export default function StockAddScreen() {
                                   color: selecionado ? '#FFFFFF' : theme.text,
                                 }}
                               >
-                                {item.compartimento}
+                                {item.sublocal_compartimento || item.local_descricao}
                               </Text>
                             </TouchableOpacity>
                           );

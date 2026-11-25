@@ -38,11 +38,41 @@ function escaparHtml(texto) {
   return div.innerHTML;
 }
 
+function removerAcentosTexto(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function expandirAbreviacaoPrateleiraWeb(texto) {
+  return String(texto || '')
+    .trim()
+    .replace(/\bPrat(?:\.|\b)\s*/gi, 'Prateleira ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function montarDescricaoPrateleiraWeb(nomeLocal, sublocal) {
+  const nomeLimpo = String(nomeLocal || '').replace(/\s+/g, ' ').trim();
+  const sublocalLimpo = expandirAbreviacaoPrateleiraWeb(sublocal);
+  if (!nomeLimpo && !sublocalLimpo) return 'Armário A - Prateleira 1';
+  if (!sublocalLimpo) return nomeLimpo;
+  if (!nomeLimpo) return sublocalLimpo;
+  return `${nomeLimpo} - ${sublocalLimpo}`;
+}
+
+function gerarIdLocalCanonicoWeb(nomeLocal, sublocal) {
+  const base = removerAcentosTexto(`${nomeLocal || ''}_${sublocal || ''}`.toLowerCase())
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return base ? `loc_${base}` : 'loc_armario_a_prateleira_1';
+}
+
 function normalizarNomePrateleira(nomeBruto) {
   if (!nomeBruto || typeof nomeBruto !== 'string') {
     return 'Armário A - Prateleira 1';
   }
-  let limpo = nomeBruto.trim().replace(/\bPrat(?:\.|\b)\s*/gi, 'Prateleira ').replace(/\s+/g, ' ');
+  let limpo = expandirAbreviacaoPrateleiraWeb(nomeBruto);
   const chave = limpo.toLowerCase();
   if (MAPA_SINONIMOS_PRATELEIRAS[chave]) {
     return MAPA_SINONIMOS_PRATELEIRAS[chave];
@@ -297,36 +327,76 @@ async function executarAcaoEstoqueAws(payload, rota = '/api/estoque') {
  * Reconcilia os locais de armazenamento reais de tb_locaisArmazenamento com os lotes de tb_lotesProdutos
  */
 function obterLocaisArmazenamentoReconciliados(lotesNormalizados = [], locaisAwsBrutos = []) {
+  const IDS_PLACEHOLDER_INVALIDOS = new Set(['', '0', 'loc_arm', 'loc_gel', 'loc_des']);
   const mapaPorChave = new Map();
+  const mapaIdParaChave = new Map();
 
   const registrarNoMapa = (loc, idx) => {
-    const descBruta = loc.local_descricao || loc.nome || `${loc.nome_local || 'Armário'} - ${loc.sublocal_compartimento || 'Prateleira 1'}`;
-    const nomeCanonico = normalizarNomePrateleira(descBruta);
-    const chave = nomeCanonico.toLowerCase();
-    const partes = nomeCanonico.split(' - ');
-    const nomeLocal = loc.nome_local || partes[0] || 'Armário';
-    const sublocal = loc.sublocal_compartimento || partes[1] || 'Prateleira 1';
-    const tipoRaw = String(loc.tipo_local || loc.tipo || (chave.includes('geladeira') ? 'geladeira' : 'armário')).toLowerCase();
-    const tipoCanon = tipoRaw.includes('geladeira') ? 'geladeira' : 'armário';
+    const descBruta = String(loc?.local_descricao || loc?.nome || '').trim();
+    const nomeBruto = String(loc?.nome_local || '').trim();
+    const subBruto = String(loc?.sublocal_compartimento || '').trim();
+
+    let nomeCanonico = '';
+    let nomeLocal = '';
+    let sublocal = '';
+
+    if (nomeBruto && subBruto) {
+      nomeLocal = nomeBruto.replace(/\s+/g, ' ').trim();
+      sublocal = expandirAbreviacaoPrateleiraWeb(subBruto);
+      nomeCanonico = montarDescricaoPrateleiraWeb(nomeLocal, sublocal);
+    } else {
+      const baseDesc = descBruta || (nomeBruto ? `${nomeBruto} - Prateleira 1` : 'Armário A - Prateleira 1');
+      nomeCanonico = normalizarNomePrateleira(baseDesc);
+      const partes = nomeCanonico.split(' - ');
+      nomeLocal = nomeBruto ? nomeBruto.replace(/\s+/g, ' ').trim() : (partes[0] || 'Armário');
+      sublocal = subBruto ? expandirAbreviacaoPrateleiraWeb(subBruto) : (partes.slice(1).join(' - ') || 'Prateleira 1');
+    }
+
+    const chave = removerAcentosTexto(nomeCanonico.toLowerCase());
+    const tipoRaw = removerAcentosTexto(String(loc?.tipo_local || loc?.tipo || '').trim().toLowerCase());
+    const tipoCanon = tipoRaw.includes('geladeira')
+      ? 'geladeira'
+      : tipoRaw.includes('armario')
+        ? 'armário'
+        : (/geladeira|freezer|refrigerador/i.test(nomeLocal) ? 'geladeira' : 'armário');
+
+    const idBruto = String(loc?.id_local_armazenamento || loc?.id || '').trim();
+    const idFinal = idBruto || gerarIdLocalCanonicoWeb(nomeLocal, sublocal) || `loc_${idx + 1}`;
+    const descAwsRaw = descBruta || nomeCanonico;
 
     if (!mapaPorChave.has(chave)) {
       mapaPorChave.set(chave, {
-        id: loc.id_local_armazenamento || loc.id || `loc_${idx + 1}`,
-        id_local_armazenamento: loc.id_local_armazenamento || loc.id || `loc_${idx + 1}`,
+        id: idFinal,
+        id_local_armazenamento: idFinal,
+        ids_aws_vinculados: [idFinal],
         nome: nomeCanonico,
         local_descricao: nomeCanonico,
+        local_descricao_aws: descAwsRaw,
         nome_local: nomeLocal,
         sublocal_compartimento: sublocal,
         tipo: tipoCanon === 'geladeira' ? 'geladeira' : 'armario',
         tipo_local: tipoCanon,
-        ambiente: loc.localizacao_ambiente || (tipoCanon === 'geladeira' ? 'Cozinha Institucional' : 'Despensa Principal'),
-        possui_lotes_ativos: Boolean(loc.possui_lotes_ativos),
-        origemAws: Boolean(loc.id_local_armazenamento),
+        ambiente: String(loc?.localizacao_ambiente || loc?.ambiente || (tipoCanon === 'geladeira' ? 'Cozinha Institucional' : 'Despensa Principal')).trim(),
+        possui_lotes_ativos: Boolean(loc?.possui_lotes_ativos),
+        origemAws: Boolean(idBruto),
         lotesAtivos: 0,
         unidadesTotais: 0,
         itensCriticosFefo: 0
       });
+    } else {
+      const existente = mapaPorChave.get(chave);
+      if (!existente.ids_aws_vinculados.includes(idFinal)) {
+        existente.ids_aws_vinculados.push(idFinal);
+      }
+      if (!existente.local_descricao_aws && descAwsRaw) {
+        existente.local_descricao_aws = descAwsRaw;
+      }
+      if (loc?.possui_lotes_ativos) {
+        existente.possui_lotes_ativos = true;
+      }
     }
+
+    mapaIdParaChave.set(idFinal.toLowerCase(), chave);
   };
 
   if (Array.isArray(locaisAwsBrutos)) {
@@ -335,12 +405,39 @@ function obterLocaisArmazenamentoReconciliados(lotesNormalizados = [], locaisAws
 
   lotesNormalizados.forEach((lote) => {
     if (lote.quantidadeAtual <= 0) return;
-    const nomePrateleira = normalizarNomePrateleira(lote.localArmazenamento);
-    const chave = nomePrateleira.toLowerCase();
-    if (!mapaPorChave.has(chave)) {
-      registrarNoMapa({ local_descricao: nomePrateleira }, mapaPorChave.size);
+
+    const idLoteLoc = String(lote.id_local_armazenamento || '').trim();
+    const idLoteLocLower = idLoteLoc.toLowerCase();
+    let chave = null;
+
+    if (!IDS_PLACEHOLDER_INVALIDOS.has(idLoteLocLower) && mapaIdParaChave.has(idLoteLocLower)) {
+      chave = mapaIdParaChave.get(idLoteLocLower);
     }
+
+    if (!chave) {
+      const descExpandida = expandirAbreviacaoPrateleiraWeb(lote.localArmazenamento || lote.local_descricao || '');
+      const chaveDireta = removerAcentosTexto(descExpandida.toLowerCase());
+      if (descExpandida && mapaPorChave.has(chaveDireta)) {
+        chave = chaveDireta;
+      } else {
+        const nomePrateleira = normalizarNomePrateleira(lote.localArmazenamento || lote.local_descricao);
+        const chaveNorm = removerAcentosTexto(nomePrateleira.toLowerCase());
+        if (!mapaPorChave.has(chaveNorm)) {
+          registrarNoMapa({ local_descricao: nomePrateleira }, mapaPorChave.size);
+        }
+        chave = chaveNorm;
+      }
+    }
+
     const reg = mapaPorChave.get(chave);
+    if (!reg) return;
+
+    lote.localArmazenamento = reg.nome;
+    lote.local_descricao = reg.local_descricao;
+    if (!lote.id_local_armazenamento || IDS_PLACEHOLDER_INVALIDOS.has(idLoteLocLower)) {
+      lote.id_local_armazenamento = reg.id_local_armazenamento;
+    }
+
     reg.lotesAtivos += 1;
     reg.unidadesTotais += Number(lote.quantidadeAtual || 0);
     if (lote.diasRestantes <= 30) {
@@ -348,7 +445,9 @@ function obterLocaisArmazenamentoReconciliados(lotesNormalizados = [], locaisAws
     }
   });
 
-  return Array.from(mapaPorChave.values()).sort((a, b) => a.nome.localeCompare(b.nome));
+  return Array.from(mapaPorChave.values()).sort((a, b) =>
+    a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true, sensitivity: 'base' })
+  );
 }
 
 /**
@@ -811,6 +910,10 @@ window.URL_API_ESTOQUE_AWS = URL_API_ESTOQUE_AWS;
 window.CHAVE_SESSAO_ADMIN = CHAVE_SESSAO_ADMIN;
 window.CHAVE_HISTORICO_MENSAGERIA = CHAVE_HISTORICO_MENSAGERIA;
 window.escaparHtml = escaparHtml;
+window.removerAcentosTexto = removerAcentosTexto;
+window.expandirAbreviacaoPrateleiraWeb = expandirAbreviacaoPrateleiraWeb;
+window.montarDescricaoPrateleiraWeb = montarDescricaoPrateleiraWeb;
+window.gerarIdLocalCanonicoWeb = gerarIdLocalCanonicoWeb;
 window.normalizarNomePrateleira = normalizarNomePrateleira;
 window.verificarAutenticacaoAdmin = verificarAutenticacaoAdmin;
 window.realizarLogoutAdmin = realizarLogoutAdmin;

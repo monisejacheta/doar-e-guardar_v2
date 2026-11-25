@@ -1,5 +1,5 @@
 // app-mobile/src/app/stock.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Text,
   View,
@@ -7,7 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { carregarPrateleirasAws } from '../services/storageLocations';
@@ -15,21 +15,37 @@ import { carregarPrateleirasAws } from '../services/storageLocations';
 export default function StockScreen() {
   const roteador = useRouter();
   const { theme, fontScale } = useAppTheme();
-  const [resumoPrateleiras, setResumoPrateleiras] = useState({ totalLocais: 7, totalPacotes: 0 });
+  const [resumoPrateleiras, setResumoPrateleiras] = useState({
+    totalLocais: 0,
+    totalPacotes: 0,
+    carregado: false,
+  });
 
-  useEffect(() => {
-    let ativo = true;
-    carregarPrateleirasAws()
-      .then((res) => {
-        if (!ativo) return;
-        const pacotes = res.locais.reduce((acc, l) => acc + (l.quantidade_pacotes_alocados || 0), 0);
-        setResumoPrateleiras({ totalLocais: res.locais.length, totalPacotes: pacotes });
-      })
-      .catch(() => {});
-    return () => {
-      ativo = false;
-    };
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let ativo = true;
+      const timer = setTimeout(() => {
+        carregarPrateleirasAws()
+          .then((res) => {
+            if (!ativo) return;
+            const pacotes = res.locais.reduce(
+              (acc, l) => acc + (l.quantidade_pacotes_alocados || 0),
+              0
+            );
+            setResumoPrateleiras({
+              totalLocais: res.locais.length,
+              totalPacotes: pacotes,
+              carregado: true,
+            });
+          })
+          .catch(() => {});
+      }, 0);
+      return () => {
+        ativo = false;
+        clearTimeout(timer);
+      };
+    }, [])
+  );
 
   const operacoesEstoque = [
     {
@@ -53,7 +69,9 @@ export default function StockScreen() {
     {
       id: 'mover',
       titulo: 'Movimentação Interna',
-      descricao: `Mude os alimentos de lugar entre as ${resumoPrateleiras.totalLocais} prateleiras (armários e geladeiras) cadastradas.`,
+      descricao: resumoPrateleiras.carregado
+        ? `Mude os alimentos de lugar entre as ${resumoPrateleiras.totalLocais} prateleiras (armários e geladeiras) cadastradas.`
+        : 'Mude os alimentos de lugar entre as prateleiras (armários e geladeiras) cadastradas.',
       rota: '/stock-move',
       icone: 'repeat',
       corDestaque: '#1E3A8A',
@@ -118,7 +136,9 @@ export default function StockScreen() {
               lineHeight: 18,
             }}
           >
-            Escolha uma opção abaixo para registrar entradas, saídas ou organizar os alimentos ({resumoPrateleiras.totalPacotes} pacotes guardados em {resumoPrateleiras.totalLocais} prateleiras).
+            {resumoPrateleiras.carregado
+              ? `Escolha uma opção abaixo para registrar entradas, saídas ou organizar os alimentos (${resumoPrateleiras.totalPacotes} pacotes guardados em ${resumoPrateleiras.totalLocais} prateleiras).`
+              : 'Escolha uma opção abaixo para registrar entradas, saídas ou organizar os alimentos na despensa.'}
           </Text>
         </View>
 

@@ -1,5 +1,5 @@
 // app-mobile/src/app/stock-move.tsx
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   Text,
   View,
@@ -14,7 +14,7 @@ import {
   Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
@@ -79,6 +79,7 @@ export default function StockMoveScreen() {
   const [permissaoCamera, solicitarPermissaoCamera] = useCameraPermissions();
   const [scannerAberto, setScannerAberto] = useState(false);
   const bloqueioLeituraRef = useRef(false);
+  const jaCarregouRef = useRef(false);
 
   const [lotesRaw, setLotesRaw] = useState<LoteItem[]>([]);
   const [prateleirasAws, setPrateleirasAws] = useState<LocalArmazenamento[]>([]);
@@ -116,19 +117,6 @@ export default function StockMoveScreen() {
   const corAzulFundo = '#EFF6FF';
   const corAzulBorda = '#BFDBFE';
 
-  const obterPlaceholderPorCategoria = (categoria: string) => {
-    const cat = (categoria || '').toLowerCase();
-    try {
-      if (cat.includes('lati') || cat.includes('leite')) return require('../../assets/images/placeholder_laticinios.png');
-      if (cat.includes('grão') || cat.includes('arroz') || cat.includes('feij')) return require('../../assets/images/placeholder_graos.png');
-      if (cat.includes('massa') || cat.includes('macarr')) return require('../../assets/images/placeholder_massas.png');
-      if (cat.includes('óleo') || cat.includes('oleo') || cat.includes('gordura')) return require('../../assets/images/placeholder_oleos.png');
-      return require('../../assets/images/placeholder_geral.png');
-    } catch {
-      return require('../../assets/images/placeholder_geral.png');
-    }
-  };
-
   const converterDataParaMs = (dataStr: string) => {
     if (!dataStr) return 9999999999999;
     if (dataStr.includes('/')) {
@@ -158,6 +146,13 @@ export default function StockMoveScreen() {
         }));
 
       setPrateleirasAws(reconciliacao.locais);
+      setFiltroPrateleira((atual) => {
+        if (atual === 'TODAS') return atual;
+        const aindaExiste = reconciliacao.locais.some((l) =>
+          mesmaPrateleira(l.local_descricao, atual)
+        );
+        return aindaExiste ? atual : 'TODAS';
+      });
       setDiscrepanciasDetectadas(reconciliacao.discrepanciasCorrigidas);
       setLotesRaw(lotesProcessados);
     } catch {
@@ -172,12 +167,16 @@ export default function StockMoveScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void carregarEstoqueEPrateleiras();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [carregarEstoqueEPrateleiras]);
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(() => {
+        const silencioso = jaCarregouRef.current;
+        jaCarregouRef.current = true;
+        void carregarEstoqueEPrateleiras(silencioso);
+      }, 0);
+      return () => clearTimeout(timer);
+    }, [carregarEstoqueEPrateleiras])
+  );
 
   const catalogoAgrupado = useMemo(() => {
     const mapa = new Map<string, ProdutoAgrupado>();
@@ -326,7 +325,7 @@ export default function StockMoveScreen() {
 
     const usuarioResponsavel = auth.currentUser?.email || 'Operador Mobile';
     const localCanonicoDestino = resolverPrateleiraPorDescricaoOuId(
-      destino.local_descricao,
+      destino.id_local_armazenamento || destino.local_descricao,
       prateleirasAws
     );
     const localOrigemFormatado = normalizarDescricaoPrateleira(loteSelecionado.local_descricao);

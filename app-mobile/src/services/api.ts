@@ -3,6 +3,18 @@ export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.trim() ||
   'https://zqc7b27zwivnfyczo5kedb3vta0evazc.lambda-url.us-east-2.on.aws';
 
+export class ApiRequestError extends Error {
+  status?: number;
+  payload?: unknown;
+
+  constructor(mensagem: string, status?: number, payload?: unknown) {
+    super(mensagem);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
 interface RequisicaoHttpOptions {
   metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   dados?: any;
@@ -57,7 +69,11 @@ export async function requisicaoApi<T>(rota: string, options: RequisicaoHttpOpti
   }
 
   if (!resposta.ok) {
-    throw new Error(payload.mensagem || payload.erro || `Falha na requisição: status ${resposta.status}`);
+    throw new ApiRequestError(
+      payload.mensagem || payload.erro || `Falha na requisição: status ${resposta.status}`,
+      resposta.status,
+      payload
+    );
   }
 
   return payload as T;
