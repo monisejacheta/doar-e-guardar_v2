@@ -76,6 +76,50 @@ TERMOS_INGREDIENTES_IRRELEVANTES = {
     "fria", "gelada", "morna", "natural", "naturais", "picado", "picada", "picados",
     "ralado", "ralada", "inteiro", "inteira", "branco", "branca", "preto", "preta",
     "caseiro", "caseira", "fresco", "fresca", "fresquinhos", "a", "de", "da", "do",
+    "tipo", "marca", "integral", "desnatado", "semidesnatado", "tradicional",
+    "especial", "extra", "uht", "neutro", "carioca", "mimoso",
+}
+
+TERMOS_INGREDIENTES_BASICOS_COZINHA = (
+    "agua", "sal", "pimenta", "cheiro verde", "salsinha", "cebolinha",
+    "alho", "cebola", "louro", "oregano",
+)
+
+SINONIMOS_CULINARIOS_PT: Dict[str, Tuple[str, ...]] = {
+    "massas": (
+        "macarrao", "espaguete", "penne", "parafuso", "fusilli",
+        "talharim", "massa", "ninho", "rigatoni", "lamen", "lasanha",
+    ),
+    "molho_tomate": (
+        "molho de tomate", "extrato de tomate", "polpa de tomate", "passata", "pomarola",
+    ),
+    "milho_seco": (
+        "fuba", "flocao", "milharina", "cuscuz", "farinha de milho",
+    ),
+    "biscoito": (
+        "biscoito", "bolacha", "maisena", "cream cracker", "wafer",
+    ),
+    "achocolatado": (
+        "achocolatado", "chocolate em po", "cacau em po", "nescau", "toddy",
+    ),
+    "oleo": (
+        "oleo", "azeite", "gordura",
+    ),
+    "manteiga": (
+        "manteiga", "margarina",
+    ),
+    "feijao": (
+        "feijao", "feijao carioca", "feijao preto", "feijao fradinho", "feijao mulatinho",
+    ),
+    "leite": (
+        "leite", "laticinio", "lacteo", "composto lacteo",
+    ),
+    "peixe_lata": (
+        "sardinha", "atum",
+    ),
+    "acucar": (
+        "acucar", "acucar cristal", "acucar refinado", "acucar demerara", "acucar mascavo",
+    ),
 }
 
 
@@ -93,6 +137,8 @@ def normalizar_texto(texto: Any) -> str:
 
 def _stem_leve_pt(palavra: str) -> str:
     """Redução morfológica leve em PT-BR preservando radicais alimentícios e operacionais."""
+    if palavra == "paes":
+        return "pao"
     if len(palavra) <= 4:
         return palavra
     if palavra.endswith("oes") and len(palavra) > 5:
@@ -156,6 +202,237 @@ def eh_item_alimenticio(lote: Dict[str, Any]) -> bool:
     if not texto:
         return False
     return not any(termo in texto for termo in TERMOS_NAO_ALIMENTICIOS)
+
+
+def _parse_int_quantidade(valor: Any, padrao: int = 0) -> int:
+    try:
+        return int(float(valor))
+    except (TypeError, ValueError):
+        return padrao
+
+
+def filtrar_lotes_validos_receita(
+    lotes: Optional[List[Dict[str, Any]]],
+    permitir_fallback_data_antiga: bool = False,
+    exigir_quantidade_explicita: bool = False,
+) -> List[Dict[str, Any]]:
+    """
+    Retorna apenas lotes alimentícios aptos para receitas, ordenados por FEFO:
+    - exclui estritamente itens zerados (quantidade_atual_pacote <= 0)
+    - exclui estritamente itens vencidos (dias < 0 ou status 'vencido')
+    - exclui itens de higiene e limpeza
+    """
+    validos: List[Dict[str, Any]] = []
+    for lote in lotes or []:
+        if not isinstance(lote, dict):
+            continue
+        if "quantidade_atual_pacote" in lote:
+            qtd = _parse_int_quantidade(lote.get("quantidade_atual_pacote"), padrao=0)
+        else:
+            qtd = 0 if exigir_quantidade_explicita else 1
+        if qtd <= 0:
+            continue
+        if not eh_item_alimenticio(lote):
+            continue
+
+        status_norm = normalizar_texto(lote.get("status_validade_lote") or "")
+        if "vencid" in status_norm:
+            continue
+
+        dias = calcular_dias_ate_vencimento(lote.get("data_validade_lote"))
+        if dias < 0:
+            if not (permitir_fallback_data_antiga and status_norm == "proximo do vencimento"):
+                continue
+
+        validos.append(lote)
+
+    validos.sort(key=lambda l: calcular_dias_ate_vencimento(l.get("data_validade_lote")))
+    return validos
+
+
+RADICAIS_PRATOS_CULINARIOS: Tuple[str, ...] = (
+    "pao de queijo", "pao caseiro", "pao frances", "pao doce", "pao integral", "pao", "paes",
+    "bolo", "bolos", "torta", "tortas", "panqueca", "panquecas", "lasanha", "pizza",
+    "pudim", "brigadeiro", "beijinho", "mousse", "pave", "tapioca", "cuscuz", "mingau",
+    "canjica", "curau", "pamonha", "polenta", "risoto", "strogonoff", "estrogonofe",
+    "macarronada", "nhoque", "feijoada", "tutu", "baiao", "farofa", "omelete", "fritada",
+    "sufle", "empada", "empadao", "pastel", "coxinha", "esfiha", "enroladinho",
+    "cookie", "brownie", "waffle", "crepe", "vitamina", "sopa", "caldo", "caldinho",
+    "ensopado", "picadinho", "escondidinho", "rocambole", "quindim", "manjar",
+    "arroz doce", "arroz carreteiro", "arroz de forno", "feijao tropeiro", "salpicao",
+    "vinagrete", "pate", "geleia", "compota", "broa", "rosca", "sonho", "churros",
+    "bolinho", "muffin", "cupcake", "biscoitinho",
+)
+
+TERMOS_BLOQUEIO_CONSULTA_ESTOQUE = (
+    "quanto", "quantos", "quantas", "saldo", "vence", "validade", "vencido", "vencida",
+    "vencendo", "prateleira", "armario", "geladeira", "onde ", "lote", "entrada",
+    "saida", "baixa", "perda", "descart", "relatorio", "previsao", "autonomia",
+    "durar", "acabar", "auditoria", "contagem", "transfer", "mover", "campanha",
+    "temos ", "guardado", "disponivel",
+)
+
+TERMOS_OPERACAO_APP_ESTOQUE = (
+    "estoque", "entrada", "saida", "baixa", "perda", "descart", "auditoria",
+    "contagem", "conferencia", "relatorio", "campanha", "transfer", "mover",
+    "prateleira", "armario", "geladeira", "lote", "validade", "venc",
+    "codigo de barras", "camera", "acessibilidade", "contraste", "escuro",
+    "notificacao", "notificacoes", "diagnostico", "perfil", "conta", "logout",
+    "login", "senha", "aplicativo", "app", "tela", "menu", "sistema", "doador",
+)
+
+TERMOS_GENERICOS_NAO_PRATO = {
+    "receita", "receitas", "prato", "pratos", "comida", "comidas", "refeicao",
+    "refeicoes", "cardapio", "alimento", "alimentos", "produto", "produtos",
+    "item", "itens", "ingrediente", "ingredientes", "coisa", "algo", "opcao",
+    "opcoes", "ideia", "ideias", "sugestao", "sugestoes", "alternativa", "preparo",
+    "doce", "doces", "salgada", "salgado", "salgados", "sobremesa", "sobremesas",
+    "almoco", "jantar", "lanche", "lanches", "cafe", "manha", "tarde", "noite",
+    "simples", "rapida", "rapido", "facil", "economica", "economico", "barata",
+    "saudavel", "fit", "nutritiva", "nutritivo", "gostosa", "gostoso", "boa",
+    "bom", "nova", "novo", "outra", "outro", "diferente", "caseira", "caseiro",
+    "hoje", "aqui", "casa", "crianca", "criancas", "aproveitar", "usar",
+    "utilizar", "gastar", "consumir", "evitar", "desperdicio", "fazer",
+    "preparar", "cozinhar", "assar", "verdadeira", "real", "internet",
+}
+
+MODIFICADORES_ESTILO_PRATO = {
+    "caseir", "caseira", "caseiro", "simpl", "facil", "rapid", "econom",
+    "fof", "fofinh", "cremos", "tradicional", "delicios", "pratic", "especial",
+    "nutritiv", "fit", "saudavel", "gost",
+}
+
+_PREPOSICOES_TITULO_PT = {
+    "a", "ao", "aos", "as", "com", "da", "das", "de", "do", "dos", "e", "em", "na", "no", "para",
+}
+
+_REGEX_CORTE_CAUDA_PRATO = re.compile(
+    r"\b(?:usando|aproveitando|utilizando|com o que|com os itens|com os produtos|"
+    r"com itens|com produtos|do estoque|no estoque|da despensa|na despensa|da casa|"
+    r"para o almoco|para o jantar|para o lanche|para o cafe|pro almoco|pro jantar|"
+    r"pro lanche|pra hoje|para hoje|por favor|pfv|obrigad\w*|dora|na internet|"
+    r"da internet|no chat|com o estoque|sem desperdicio|que vence|perto de vencer)\b.*$"
+)
+
+
+def _recuperar_titulo_prato_acentuado(mensagem_original: str, prato_norm: str) -> str:
+    tokens_norm = prato_norm.split()
+    if not tokens_norm:
+        return ""
+    palavras_orig = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]+", str(mensagem_original or ""))
+    pares_orig = [(normalizar_texto(p), p) for p in palavras_orig if normalizar_texto(p)]
+
+    selecionadas: Optional[List[str]] = None
+    tam = len(tokens_norm)
+    for i in range(len(pares_orig) - tam + 1):
+        janela = [pares_orig[j][0] for j in range(i, i + tam)]
+        if janela == tokens_norm:
+            selecionadas = [pares_orig[j][1] for j in range(i, i + tam)]
+            break
+
+    base = selecionadas or tokens_norm
+    formatadas: List[str] = []
+    for idx, tok in enumerate(base):
+        norm_tok = normalizar_texto(tok)
+        low = tok.lower()
+        if idx > 0 and norm_tok in _PREPOSICOES_TITULO_PT:
+            formatadas.append(low)
+        else:
+            formatadas.append(low.capitalize())
+    return " ".join(formatadas)
+
+
+def _limpar_candidato_prato(bruto: str) -> Optional[str]:
+    texto = normalizar_texto(bruto)
+    if not texto:
+        return None
+    texto = _REGEX_CORTE_CAUDA_PRATO.sub("", texto).strip()
+    # Corta conectivos de alternativa genérica ("bolo ou sobremesa")
+    texto = re.split(r"\bou\s+(?:algo|alguma|outro|outra|sobremesa|refeicao|lanche|prato)\b", texto)[0].strip()
+    texto = re.sub(
+        r"^(?:uma?|uns|umas|o|a|os|as|de|do|da|dos|das|a\s+fazer)\s+",
+        "",
+        texto,
+    ).strip()
+    texto = re.sub(r"^(?:uma?|o|a)\s+", "", texto).strip()
+
+    palavras = texto.split()
+    if len(palavras) > 6:
+        palavras = palavras[:6]
+    while palavras and palavras[-1] in {"de", "do", "da", "dos", "das", "com", "e", "para", "pra"}:
+        palavras.pop()
+
+    candidato = " ".join(palavras).strip()
+    if len(candidato) < 3:
+        return None
+    if any(termo in candidato for termo in TERMOS_OPERACAO_APP_ESTOQUE):
+        return None
+    if palavras[0] in {"aproveitar", "usar", "utilizar", "gastar", "consumir", "evitar"}:
+        return None
+
+    significativas = [p for p in palavras if p not in STOPWORDS_PT]
+    if not significativas:
+        return None
+    if all(p in TERMOS_GENERICOS_NAO_PRATO for p in significativas):
+        return None
+    return candidato
+
+
+def extrair_prato_solicitado_detalhado(mensagem: str) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Identifica quando o usuário pede uma receita/prato específico (ex.: 'pão caseiro',
+    'como fazer bolo de cenoura', 'receita de lasanha'), retornando (normalizado, exibição).
+    Retorna (None, None) para pedidos genéricos ou consultas de estoque/app.
+    """
+    msg_norm = normalizar_texto(mensagem)
+    if not msg_norm:
+        return None, None
+
+    padrao_1 = re.search(
+        r"\breceitas?\s+(?:de|do|da|dos|das|para|pra)\s+([a-z0-9\s]{3,70})",
+        msg_norm,
+    )
+    if padrao_1:
+        cand = _limpar_candidato_prato(padrao_1.group(1))
+        if cand:
+            return cand, _recuperar_titulo_prato_acentuado(mensagem, cand)
+
+    padrao_2 = re.search(
+        r"\b(?:"
+        r"como\s+(?:fazer|faco|faz|preparar|preparo|cozinhar|assar)|"
+        r"quero\s+(?:fazer|preparar|cozinhar|assar)|"
+        r"vamos\s+(?:fazer|preparar|cozinhar|assar)|"
+        r"vou\s+(?:fazer|preparar|cozinhar|assar)|"
+        r"me\s+ensina(?:\s+a)?\s+(?:fazer|preparar|cozinhar|assar)?|"
+        r"preparo\s+(?:de|do|da)|"
+        r"sugestao\s+(?:de|para)\s+(?:fazer\s+)?|"
+        r"sugiro\s+(?:fazer\s+)?|"
+        r"ideia\s+(?:de|para)\s+(?:fazer\s+)?"
+        r")\s*(?:uma?|uns|umas|o|a|os|as)?\s*([a-z0-9\s]{3,70})",
+        msg_norm,
+    )
+    if padrao_2:
+        cand = _limpar_candidato_prato(padrao_2.group(1))
+        if cand:
+            return cand, _recuperar_titulo_prato_acentuado(mensagem, cand)
+
+    bloqueado_estoque = any(t in msg_norm for t in TERMOS_BLOQUEIO_CONSULTA_ESTOQUE) or any(
+        t in msg_norm for t in TERMOS_OPERACAO_APP_ESTOQUE
+    )
+    if not bloqueado_estoque:
+        for radical in sorted(RADICAIS_PRATOS_CULINARIOS, key=len, reverse=True):
+            m = re.search(rf"\b({re.escape(radical)}(?:\s+[a-z0-9]+){{0,4}})", msg_norm)
+            if m:
+                cand = _limpar_candidato_prato(m.group(1))
+                if cand:
+                    return cand, _recuperar_titulo_prato_acentuado(mensagem, cand)
+
+    return None, None
+
+
+def extrair_prato_solicitado(mensagem: str) -> Optional[str]:
+    prato_norm, _ = extrair_prato_solicitado_detalhado(mensagem)
+    return prato_norm
 
 
 def calcular_dias_ate_vencimento(data_str: Any) -> int:
@@ -230,6 +507,11 @@ CORPUS_INTENCOES_DORA: Dict[str, List[str]] = {
         "receita de bolo mingau ou sobremesa com ingredientes da casa",
         "quais pratos combinam com o que esta guardado",
         "busca uma receita na web com o que temos aqui",
+        "receita de pao caseiro",
+        "como fazer pao caseiro fofinho",
+        "quero fazer bolo de cenoura",
+        "me ensina a fazer panqueca simples",
+        "sugestao de receita de lasanha ou torta",
     ],
     "predicao_consumo": [
         "qual a previsao de consumo do estoque",
@@ -521,11 +803,15 @@ class ClassificadorIntencaoDoraML:
                 topico_app = topico
                 break
 
+        prato_solicitado, prato_exibicao = extrair_prato_solicitado_detalhado(mensagem)
+
         return {
             "produtos_mencionados": produtos_encontrados,
             "prateleiras_mencionadas": prateleiras_encontradas,
             "tipo_refeicao": tipo_refeicao,
             "topico_app": topico_app,
+            "prato_solicitado": prato_solicitado,
+            "prato_solicitado_exibicao": prato_exibicao,
         }
 
     def classificar(
@@ -592,29 +878,39 @@ class ClassificadorIntencaoDoraML:
         if any(k in msg_norm for k in ("receit", "cozinh", "cardapio", "prato", "almoco", "jantar", "lanche", "sobremesa")):
             combinado["receitas"] += 0.25
 
+        if entidades.get("prato_solicitado"):
+            combinado["receitas"] += 0.55
+
         if any(k in msg_norm for k in ("predi", "previs", "autonomia", "ritmo", "durar", "acabar", "repor", "consumo")):
             combinado["predicao_consumo"] += 0.22
 
-        eh_procedimento_app = any(
+        eh_pedido_prato_sem_topico_app = bool(entidades.get("prato_solicitado")) and not entidades.get("topico_app")
+        eh_pergunta_culinaria = not entidades.get("topico_app") and any(
             k in msg_norm
-            for k in (
-                "como faco",
-                "como faz",
-                "como uso",
-                "como usar",
-                "como cadastr",
-                "como registr",
-                "como dar baixa",
-                "como descart",
-                "como transfer",
-                "como mover",
-                "como confer",
-                "passo a passo",
-                "tutorial",
-                "funcionalidade",
-                "funcoes do app",
-            )
+            for k in ("receit", "cozinh", "assar", "bolo", "pao", "torta", "sopa", "panqueca", "lasanha", "pizza", "pudim")
         )
+        eh_procedimento_app = False
+        if not eh_pedido_prato_sem_topico_app and not eh_pergunta_culinaria:
+            eh_procedimento_app = any(
+                k in msg_norm
+                for k in (
+                    "como faco",
+                    "como faz",
+                    "como uso",
+                    "como usar",
+                    "como cadastr",
+                    "como registr",
+                    "como dar baixa",
+                    "como descart",
+                    "como transfer",
+                    "como mover",
+                    "como confer",
+                    "passo a passo",
+                    "tutorial",
+                    "funcionalidade",
+                    "funcoes do app",
+                )
+            )
         if eh_procedimento_app:
             combinado["funcionalidades_app"] += 0.45
 
@@ -911,31 +1207,113 @@ def _extrair_palavras_ingrediente(texto: str) -> List[str]:
     return [p for p in palavras if p not in TERMOS_INGREDIENTES_IRRELEVANTES and not p.isdigit() and len(p) >= 3]
 
 
+def _tem_termo_culinario(texto_norm: str, termo: str) -> bool:
+    if " " in termo:
+        return termo in texto_norm
+    return re.search(rf"\b{re.escape(termo)}\w*\b", texto_norm) is not None
+
+
+def _eh_tempero_ou_agua_trivial(linha_ingrediente: str) -> bool:
+    ing_norm = normalizar_texto(linha_ingrediente)
+    if not ing_norm:
+        return True
+    palavras = [p for p in _extrair_palavras_ingrediente(ing_norm) if p]
+    if not palavras:
+        return True
+    return all(any(bas in p or p in bas for bas in TERMOS_INGREDIENTES_BASICOS_COZINHA) for p in palavras)
+
+
 def _lote_casa_ingrediente(lote: Dict[str, Any], linha_ingrediente: str) -> bool:
     nome_lote = normalizar_texto(lote.get("nome_produto", ""))
     ing_norm = normalizar_texto(linha_ingrediente)
     if not nome_lote or not ing_norm:
         return False
 
-    # Evita falsos positivos clássicos (ex: leite de coco != leite integral; molho de tomate != macarrão)
-    if "leite de coco" in ing_norm and "coco" not in nome_lote:
+    # Evita falsos positivos clássicos (leites derivados, amido vs milho verde, tipos distintos de farinha)
+    if ("leite de coco" in ing_norm) != ("leite de coco" in nome_lote):
         return False
-    if "leite condensado" in ing_norm and "condensado" not in nome_lote and "leite" in nome_lote:
+    if ("leite condensado" in ing_norm) != ("leite condensado" in nome_lote):
         return False
-    if "creme de leite" in ing_norm and "creme" not in nome_lote and "leite" in nome_lote:
+    if ("creme de leite" in ing_norm) != ("creme de leite" in nome_lote):
         return False
+    if ("doce de leite" in ing_norm) != ("doce de leite" in nome_lote):
+        return False
+    if ("farinha lactea" in ing_norm) != ("farinha lactea" in nome_lote):
+        return False
+    if "amido" in ing_norm and "amido" not in nome_lote and "maizena" not in nome_lote:
+        return False
+
+    if "farinha" in nome_lote and "farinha" in ing_norm:
+        tipos_farinha = ("trigo", "mandioca", "rosca", "lactea", "milho", "aveia", "arroz")
+        tipos_lote = {t for t in tipos_farinha if t in nome_lote}
+        tipos_ing = {t for t in tipos_farinha if t in ing_norm}
+        if tipos_lote and tipos_ing and tipos_lote.isdisjoint(tipos_ing):
+            return False
+
+    # Verifica grupos de sinônimos culinários brasileiros (ex.: espaguete <-> macarrão, flocão <-> fubá)
+    for grupo_nome, termos in SINONIMOS_CULINARIOS_PT.items():
+        if grupo_nome == "milho_seco" and ("milho verde" in nome_lote or "enlat" in nome_lote):
+            continue
+        if grupo_nome == "leite" and any(
+            deriv in nome_lote for deriv in ("condensado", "creme de leite", "leite de coco")
+        ):
+            continue
+        lote_no_grupo = any(_tem_termo_culinario(nome_lote, t) for t in termos)
+        ing_no_grupo = any(_tem_termo_culinario(ing_norm, t) for t in termos)
+        if lote_no_grupo and ing_no_grupo:
+            return True
 
     tokens_lote = set(_extrair_palavras_ingrediente(lote.get("nome_produto", "")))
     tokens_ing = set(_extrair_palavras_ingrediente(linha_ingrediente))
     if not tokens_lote or not tokens_ing:
         return False
 
-    # Se o núcleo principal do produto (primeiras 2 palavras significativas) aparecer no ingrediente
-    palavras_ord_lote = _extrair_palavras_ingrediente(lote.get("nome_produto", ""))
-    nucleo = palavras_ord_lote[0] if palavras_ord_lote else ""
-    if nucleo and nucleo in tokens_ing:
+    if not tokens_lote.isdisjoint(tokens_ing):
         return True
-    return len(tokens_lote.intersection(tokens_ing)) >= 2
+    return False
+
+
+def _calcular_aderencia_prato(prato_solicitado: str, receita: Dict[str, Any]) -> float:
+    """Mede se uma receita candidata corresponde genuinamente ao prato pedido pelo usuário."""
+    prato_norm = normalizar_texto(prato_solicitado)
+    titulo_norm = normalizar_texto(receita.get("titulo", ""))
+    if not prato_norm or not titulo_norm:
+        return 0.0
+    if prato_norm in titulo_norm:
+        return 1.0
+
+    tokens_prato = tokenizar_palavras(prato_norm, remover_stopwords=True, aplicar_stem=True)
+    tokens_titulo = tokenizar_palavras(titulo_norm, remover_stopwords=True, aplicar_stem=True)
+    if not tokens_prato or not tokens_titulo:
+        return 0.0
+
+    def _casa_tok(tp: str) -> bool:
+        return any(
+            tp == tt
+            or (
+                len(tp) >= 4
+                and len(tt) >= 4
+                and (tp in tt or tt in tp or SequenceMatcher(None, tp, tt).ratio() >= 0.84)
+            )
+            for tt in tokens_titulo
+        )
+
+    substantivos = [t for t in tokens_prato if t not in MODIFICADORES_ESTILO_PRATO]
+    alvo_obrigatorio = substantivos if substantivos else [tokens_prato[0]]
+    casados_sub = sum(1 for t in alvo_obrigatorio if _casa_tok(t))
+
+    if len(alvo_obrigatorio) == 1:
+        if casados_sub < 1:
+            return 0.0
+    elif len(alvo_obrigatorio) == 2:
+        if casados_sub < 2:
+            return 0.0
+    else:
+        if casados_sub < len(alvo_obrigatorio) - 1 or not _casa_tok(alvo_obrigatorio[0]):
+            return 0.0
+
+    casados_todos = sum(1 for t in tokens_prato if _casa_tok(t))
+    return round(0.55 + 0.45 * (casados_todos / len(tokens_prato)), 4)
 
 
 def ranquear_receitas_ml(
@@ -945,30 +1323,29 @@ def ranquear_receitas_ml(
     predicoes_ml: Optional[List[Dict[str, Any]]] = None,
     ultimas_receitas_ids: Optional[List[str]] = None,
     permitir_fallback_data_antiga: bool = False,
+    prato_solicitado: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Ranqueia receitas (da web e/ou do catálogo verificado) usando:
+    - Aderência estrita ao prato pedido pelo usuário (quando especificado, inclusive com estoque vazio)
     - Similaridade de Cosseno TF-IDF entre consulta + estoque e texto da receita
-    - Taxa de cobertura real de ingredientes no estoque
+    - Taxa de cobertura real de ingredientes no estoque válido (sem zerados nem vencidos)
     - Bônus por urgência FEFO e probabilidade logística de desperdício
     - Penalidade anti-repetição para receitas recém-sugeridas
     """
-    lotes_alimenticios = [
-        l for l in (lotes_ativos or [])
-        if int(l.get("quantidade_atual_pacote", 1) or 0) > 0
-        and eh_item_alimenticio(l)
-    ]
-    lotes_culinarios = [
-        l for l in lotes_alimenticios
-        if calcular_dias_ate_vencimento(l.get("data_validade_lote")) >= -2
-        or normalizar_texto(l.get("status_validade_lote")) == "proximo do vencimento"
-    ]
-    if not lotes_culinarios and permitir_fallback_data_antiga:
-        lotes_culinarios = lotes_alimenticios
-    if not lotes_culinarios or not receitas_candidatas:
+    prato_efetivo = normalizar_texto(prato_solicitado) if prato_solicitado else (
+        extrair_prato_solicitado(pergunta_usuario) or ""
+    )
+
+    lotes_culinarios = filtrar_lotes_validos_receita(
+        lotes_ativos,
+        permitir_fallback_data_antiga=permitir_fallback_data_antiga,
+    )
+    if not receitas_candidatas:
+        return []
+    if not lotes_culinarios and not prato_efetivo:
         return []
 
-    lotes_culinarios.sort(key=lambda x: calcular_dias_ate_vencimento(x.get("data_validade_lote")))
     mapa_risco = {
         normalizar_texto(p.get("nome_produto", "")): int(p.get("probabilidade_desperdicio", 0))
         for p in (predicoes_ml or [])
@@ -976,8 +1353,13 @@ def ranquear_receitas_ml(
     ids_recentes = set(ultimas_receitas_ids or [])
 
     # Constroi espaço TF-IDF local para comparar consulta+estoque com receitas candidatas
+    base_consulta = (
+        [prato_efetivo, prato_efetivo, pergunta_usuario]
+        if prato_efetivo
+        else [pergunta_usuario]
+    )
     texto_consulta = " ".join(
-        [pergunta_usuario] + [str(l.get("nome_produto", "")) for l in lotes_culinarios[:6]]
+        base_consulta + [str(l.get("nome_produto", "")) for l in lotes_culinarios[:6]]
     )
     docs_tokens: List[List[str]] = [tokenizar_palavras(texto_consulta)]
     for rec in receitas_candidatas:
@@ -1004,6 +1386,12 @@ def ranquear_receitas_ml(
 
     ranqueadas: List[Dict[str, Any]] = []
     for idx, rec in enumerate(receitas_candidatas):
+        aderencia_prato = 0.0
+        if prato_efetivo:
+            aderencia_prato = _calcular_aderencia_prato(prato_efetivo, rec)
+            if aderencia_prato < 0.5:
+                continue
+
         vec_rec = _vec(docs_tokens[idx + 1])
         sim_tfidf = _similaridade_cosseno(vec_consulta, vec_rec)
 
@@ -1016,8 +1404,8 @@ def ranquear_receitas_ml(
         linhas_estoque: List[str] = []
         linhas_complementares: List[str] = []
 
-        if grupos_obrig:
-            # Receita estruturada com regras gastronômicas explícitas
+        if grupos_obrig and not prato_efetivo:
+            # Receita estruturada com regras gastronômicas explícitas para sugestões abertas
             atende_todos_grupos = True
             for grupo in grupos_obrig:
                 encontrado = next(
@@ -1058,13 +1446,13 @@ def ranquear_receitas_ml(
             cobertura = min(1.0, cobertura)
             for l in lotes_casados:
                 dias = calcular_dias_ate_vencimento(l.get("data_validade_lote"))
-                qtd = int(l.get("quantidade_atual_pacote", 1) or 1)
+                qtd = _parse_int_quantidade(l.get("quantidade_atual_pacote", 1), padrao=1)
                 local = l.get("local_descricao") or l.get("local") or "Despensa"
                 prazo = f"vence em {dias}d" if 0 <= dias < 900 else ("vencido" if dias < 0 else "validade ok")
                 linhas_estoque.append(f"• {l.get('nome_produto')}: {qtd} pct(s) em \"{local}\" ({prazo})")
             linhas_complementares = [f"• {c}" for c in (rec.get("complementos_cozinha") or [])]
         else:
-            # Receita real extraída da web: casa cada ingrediente com os lotes do estoque
+            # Receita da web ou prato específico solicitado: cruza cada ingrediente contra o estoque válido
             if not ingredientes_brutos:
                 continue
             qtd_ingredientes_casados = 0
@@ -1074,21 +1462,25 @@ def ranquear_receitas_ml(
                     qtd_ingredientes_casados += 1
                     lid = str(lote_match.get("id_lote_produto") or lote_match.get("nome_produto"))
                     local = lote_match.get("local_descricao") or lote_match.get("local") or "Despensa"
+                    dias_m = calcular_dias_ate_vencimento(lote_match.get("data_validade_lote"))
+                    prazo_m = f"vence em {dias_m}d" if 0 <= dias_m < 900 else "validade ok"
                     if lid not in ids_lotes_casados:
                         ids_lotes_casados.add(lid)
                         lotes_casados.append(lote_match)
-                    linhas_estoque.append(f"• {ing} — temos {lote_match.get('nome_produto')} em \"{local}\"")
+                    linhas_estoque.append(f"• {ing} — temos {lote_match.get('nome_produto')} em \"{local}\" ({prazo_m})")
                 else:
                     linhas_complementares.append(f"• {ing}")
 
-            if not lotes_casados:
+            if not lotes_casados and not prato_efetivo:
                 continue
-            cobertura = qtd_ingredientes_casados / max(1, len(ingredientes_brutos))
+            principais = [ing for ing in ingredientes_brutos if not _eh_tempero_ou_agua_trivial(ing)]
+            denominador = max(1, len(principais) or len(ingredientes_brutos))
+            cobertura = min(1.0, qtd_ingredientes_casados / denominador)
 
         # Pontuação composta
         dias_lotes = [max(0, calcular_dias_ate_vencimento(l.get("data_validade_lote"))) for l in lotes_casados]
         menor_prazo = min(dias_lotes) if dias_lotes else 90
-        bonus_fefo = max(0.0, 22.0 - min(22.0, float(menor_prazo)))
+        bonus_fefo = max(0.0, 22.0 - min(22.0, float(menor_prazo))) if lotes_casados else 0.0
         bonus_risco = max(
             [mapa_risco.get(normalizar_texto(l.get("nome_produto", "")), 0) * 0.15 for l in lotes_casados] or [0.0]
         )
@@ -1107,6 +1499,7 @@ def ranquear_receitas_ml(
         if "lanche" in pergunta_norm and tipo_rec in ("lanche", "doce"):
             bonus_pergunta += 14.0
 
+        bonus_prato = (aderencia_prato * 65.0) if prato_efetivo else 0.0
         bonus_web = 28.0 if rec.get("origem_busca") == "web_tempo_real" else 0.0
         penalidade_rep = -80.0 if rec.get("id") in ids_recentes else 0.0
 
@@ -1117,19 +1510,23 @@ def ranquear_receitas_ml(
             + bonus_fefo
             + bonus_risco
             + bonus_pergunta
+            + bonus_prato
             + bonus_web
             + penalidade_rep
         )
         score_ml = max(5, min(99, round(score_bruto)))
+
+        limite_comp = 15 if prato_efetivo else 8
+        comp_finais = linhas_complementares[:limite_comp]
 
         ranqueadas.append(
             {
                 **rec,
                 "lotes_destaque": lotes_casados,
                 "ingredientes_estoque_lista": linhas_estoque,
-                "ingredientes_complementares_lista": linhas_complementares[:8],
+                "ingredientes_complementares_lista": comp_finais,
                 "ingredientes_estoque_texto": "\n".join(linhas_estoque),
-                "ingredientes_complementares_texto": "\n".join(linhas_complementares[:8]),
+                "ingredientes_complementares_texto": "\n".join(comp_finais),
                 "score_ml": score_ml,
                 "_score_ordem": score_bruto,
             }

@@ -13,8 +13,16 @@ param(
   [string]$Region = "us-east-2",
   [string]$ZipPath = "..\doar-e-guardar-api-router-redeploy.zip",
   [string]$GeminiApiKey = $env:GEMINI_API_KEY,
-  [string]$AiProvider = "gemini",
+  [string]$GroqApiKey = $env:GROQ_API_KEY,
+  [string]$OpenRouterApiKey = $env:OPENROUTER_API_KEY,
+  [string]$CerebrasApiKey = $env:CEREBRAS_API_KEY,
+  [string]$MistralApiKey = $env:MISTRAL_API_KEY,
+  [string]$SambaNovaApiKey = $env:SAMBANOVA_API_KEY,
+  [string]$HfToken = $env:HF_TOKEN,
+  [string]$AiProvider = "auto",
+  [string]$AiFallbackOrder = "gemini,groq,openrouter,cerebras,mistral,sambanova,huggingface,cloudflare,custom,openai,bedrock",
   [string]$GeminiModel = "gemini-2.5-flash",
+  [string]$GeminiFallbackModels = "gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite",
   [int]$TimeoutSeconds = 30,
   [switch]$SkipUpload
 )
@@ -118,12 +126,18 @@ if ($configObj.Environment -and $configObj.Environment.Variables) {
 }
 
 $envMap["DORA_AI_PROVIDER"] = $AiProvider
+$envMap["DORA_AI_FALLBACK_ORDER"] = $AiFallbackOrder
 $envMap["GEMINI_MODEL"] = $GeminiModel
+$envMap["GEMINI_FALLBACK_MODELS"] = $GeminiFallbackModels
 $envMap["DORA_ENABLE_WEB_RECIPES"] = "true"
-$envMap["DORA_LLM_TIMEOUT_SEGUNDOS"] = "12"
-if (-not [string]::IsNullOrWhiteSpace($GeminiApiKey)) {
-  $envMap["GEMINI_API_KEY"] = $GeminiApiKey.Trim()
-}
+$envMap["DORA_LLM_TIMEOUT_SEGUNDOS"] = "14"
+if (-not [string]::IsNullOrWhiteSpace($GeminiApiKey)) { $envMap["GEMINI_API_KEY"] = $GeminiApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($GroqApiKey)) { $envMap["GROQ_API_KEY"] = $GroqApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($OpenRouterApiKey)) { $envMap["OPENROUTER_API_KEY"] = $OpenRouterApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($CerebrasApiKey)) { $envMap["CEREBRAS_API_KEY"] = $CerebrasApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($MistralApiKey)) { $envMap["MISTRAL_API_KEY"] = $MistralApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($SambaNovaApiKey)) { $envMap["SAMBANOVA_API_KEY"] = $SambaNovaApiKey.Trim() }
+if (-not [string]::IsNullOrWhiteSpace($HfToken)) { $envMap["HF_TOKEN"] = $HfToken.Trim() }
 
 $envPayload = @{ Variables = $envMap } | ConvertTo-Json -Compress -Depth 3
 $tmpEnvFile = [System.IO.Path]::GetTempFileName()

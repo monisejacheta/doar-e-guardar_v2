@@ -16,6 +16,7 @@ export interface LoteEstoqueDora {
   unidade_medida_sigla?: string;
   data_validade_lote: string;
   data_entrada_lote?: string;
+  status_validade_lote?: string;
   local_descricao: string;
   diasRestantes: number;
 }
@@ -46,7 +47,12 @@ export interface ReceitaSugerida {
   dicaDora: string;
   fonteNome: string;
   fonteUrl: string;
-  origemBusca?: 'web_tempo_real' | 'catalogo_verificado';
+  origemBusca?:
+    | 'web_tempo_real'
+    | 'ia_com_estoque'
+    | 'ia_prato_solicitado'
+    | 'prato_solicitado_offline'
+    | 'catalogo_verificado';
   scoreMl?: number;
 }
 
@@ -107,6 +113,7 @@ interface MoldeReceita {
   gruposObrigatorios: string[][];
   gruposOpcionais: string[][];
   proibidosNaCombinacao: string[];
+  ingredientesLista?: string[];
   complementosCozinha: string[];
   passosPreparo: (itensUsados: string[]) => string[];
   dicaCarinhosa: string;
@@ -115,7 +122,13 @@ interface MoldeReceita {
 }
 
 const removerAcentos = (texto: string): string =>
-  (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  (texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const TERMOS_NAO_ALIMENTICIOS = [
   'sabonete',
@@ -139,6 +152,213 @@ const ehItemAlimenticio = (lote: LoteEstoqueDora): boolean => {
   const txt = removerAcentos(`${lote.nome_produto} ${lote.categoria}`);
   return !TERMOS_NAO_ALIMENTICIOS.some((termo) => txt.includes(termo));
 };
+
+export function loteValidoParaReceita(lote: LoteEstoqueDora): boolean {
+  if ((Number(lote.quantidade_atual_pacote) || 0) <= 0) return false;
+  if (!ehItemAlimenticio(lote)) return false;
+  const dias =
+    typeof lote.diasRestantes === 'number'
+      ? lote.diasRestantes
+      : calcularDiasAteVencimento(lote.data_validade_lote);
+  if (dias < 0) return false;
+  const statusNorm = removerAcentos(String(lote.status_validade_lote || ''));
+  if (statusNorm.includes('vencid')) return false;
+  return true;
+}
+
+const RADICAIS_PRATOS_LOCAIS = [
+  'pao de queijo',
+  'pao caseiro',
+  'pao frances',
+  'pao doce',
+  'pao integral',
+  'pao',
+  'paes',
+  'bolo',
+  'bolos',
+  'torta',
+  'panqueca',
+  'lasanha',
+  'pizza',
+  'pudim',
+  'brigadeiro',
+  'mousse',
+  'pave',
+  'tapioca',
+  'cuscuz',
+  'mingau',
+  'canjica',
+  'polenta',
+  'risoto',
+  'strogonoff',
+  'macarronada',
+  'nhoque',
+  'feijoada',
+  'farofa',
+  'omelete',
+  'empada',
+  'empadao',
+  'pastel',
+  'coxinha',
+  'esfiha',
+  'cookie',
+  'brownie',
+  'crepe',
+  'vitamina',
+  'sopa',
+  'caldinho',
+  'escondidinho',
+  'rocambole',
+  'arroz doce',
+  'arroz carreteiro',
+  'broa',
+  'rosca',
+  'bolinho',
+];
+
+const TERMOS_BLOQUEIO_APP_ESTOQUE_LOCAL = [
+  'estoque',
+  'entrada',
+  'saida',
+  'baixa',
+  'perda',
+  'descart',
+  'auditoria',
+  'contagem',
+  'relatorio',
+  'campanha',
+  'transfer',
+  'mover',
+  'prateleira',
+  'armario',
+  'geladeira',
+  'lote',
+  'validade',
+  'venc',
+  'codigo de barras',
+  'acessibilidade',
+  'contraste',
+  'aplicativo',
+  'app',
+  'tela',
+  'menu',
+];
+
+const TERMOS_GENERICOS_NAO_PRATO_LOCAL = new Set([
+  'receita',
+  'receitas',
+  'prato',
+  'pratos',
+  'comida',
+  'refeicao',
+  'cardapio',
+  'alimento',
+  'alimentos',
+  'produto',
+  'produtos',
+  'item',
+  'itens',
+  'ingrediente',
+  'ingredientes',
+  'coisa',
+  'algo',
+  'opcao',
+  'ideia',
+  'sugestao',
+  'preparo',
+  'doce',
+  'salgada',
+  'salgado',
+  'sobremesa',
+  'almoco',
+  'jantar',
+  'lanche',
+  'cafe',
+  'manha',
+  'tarde',
+  'simples',
+  'rapida',
+  'rapido',
+  'facil',
+  'economica',
+  'caseiro',
+  'caseira',
+  'hoje',
+  'casa',
+  'criancas',
+  'aproveitar',
+  'usar',
+  'fazer',
+  'preparar',
+]);
+
+function capitalizarTituloPratoLocal(pratoNorm: string): string {
+  const preposicoes = new Set(['a', 'ao', 'com', 'da', 'das', 'de', 'do', 'dos', 'e', 'em', 'na', 'no', 'para']);
+  return pratoNorm
+    .split(' ')
+    .filter(Boolean)
+    .map((p, idx) => (idx > 0 && preposicoes.has(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
+}
+
+function limparCandidatoPratoLocal(bruto: string): { normalizado: string; exibicao: string } | null {
+  let texto = removerAcentos(bruto);
+  if (!texto) return null;
+  texto = texto
+    .replace(
+      /\b(?:usando|aproveitando|utilizando|com o que|com os itens|com os produtos|com itens|com produtos|do estoque|no estoque|da despensa|na despensa|da casa|para o almoco|para o jantar|para o lanche|pro almoco|pro jantar|pra hoje|para hoje|por favor|pfv|obrigad\w*|dora|na internet|no chat|com o estoque)\b.*$/,
+      '',
+    )
+    .replace(/^(?:uma?|uns|umas|o|a|os|as|de|do|da|dos|das|a fazer)\s+/, '')
+    .trim();
+
+  const palavras = texto.split(' ').filter(Boolean).slice(0, 6);
+  while (palavras.length > 0 && ['de', 'do', 'da', 'com', 'e', 'para', 'pra'].includes(palavras[palavras.length - 1])) {
+    palavras.pop();
+  }
+  const cand = palavras.join(' ');
+  if (cand.length < 3) return null;
+  if (TERMOS_BLOQUEIO_APP_ESTOQUE_LOCAL.some((t) => cand.includes(t))) return null;
+  if (['aproveitar', 'usar', 'utilizar', 'gastar', 'consumir', 'evitar'].includes(palavras[0])) return null;
+  const sig = palavras.filter((w) => w.length >= 2 && !['de', 'do', 'da', 'com', 'para', 'pra', 'e', 'em', 'no', 'na'].includes(w));
+  if (sig.length === 0 || sig.every((w) => TERMOS_GENERICOS_NAO_PRATO_LOCAL.has(w))) return null;
+
+  return { normalizado: cand, exibicao: capitalizarTituloPratoLocal(cand) };
+}
+
+export function extrairPratoSolicitadoLocal(
+  pergunta: string,
+): { normalizado: string; exibicao: string } | null {
+  const norm = removerAcentos(pergunta);
+  if (!norm) return null;
+
+  const m1 = norm.match(/\breceitas?\s+(?:de|do|da|dos|das|para|pra)\s+([a-z0-9\s]{3,70})/);
+  if (m1) {
+    const res1 = limparCandidatoPratoLocal(m1[1]);
+    if (res1) return res1;
+  }
+
+  const m2 = norm.match(
+    /\b(?:como\s+(?:fazer|faco|faz|preparar|preparo|cozinhar|assar)|quero\s+(?:fazer|preparar|cozinhar|assar)|vamos\s+(?:fazer|preparar|cozinhar)|vou\s+(?:fazer|preparar|cozinhar)|me\s+ensina(?:\s+a)?\s+(?:fazer|preparar)?|preparo\s+(?:de|do|da)|sugestao\s+(?:de|para)\s+(?:fazer\s+)?)\s*(?:uma?|o|a)?\s*([a-z0-9\s]{3,70})/,
+  );
+  if (m2) {
+    const res2 = limparCandidatoPratoLocal(m2[1]);
+    if (res2) return res2;
+  }
+
+  const bloqueiosConsulta = ['quanto', 'quantos', 'quantas', 'saldo', 'onde ', 'temos ', 'guardado', ...TERMOS_BLOQUEIO_APP_ESTOQUE_LOCAL];
+  if (!bloqueiosConsulta.some((b) => norm.includes(b))) {
+    for (const radical of RADICAIS_PRATOS_LOCAIS) {
+      const rx = new RegExp(`\\b(${radical.replace(/\s+/g, '\\s+')}(?:\\s+[a-z0-9]+){0,4})`);
+      const m3 = norm.match(rx);
+      if (m3) {
+        const res3 = limparCandidatoPratoLocal(m3[1]);
+        if (res3) return res3;
+      }
+    }
+  }
+  return null;
+}
 
 const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
   {
@@ -255,6 +475,34 @@ const CATALOGO_RECEITAS_REAIS: MoldeReceita[] = [
     dicaCarinhosa: 'Rico em ferro e super reconfortante.',
     fonteNome: 'TudoGostoso - Caldinho de Feijão',
     fonteUrl: 'https://www.tudogostoso.com.br/receita/22460-caldinho-de-feijao.html',
+  },
+  {
+    id: 'pao-caseiro-fofinho',
+    titulo: 'Pão Caseiro Fofinho Tradicional',
+    tipo: 'lanche',
+    rendimento: '2 pães grandes (24 fatias)',
+    tempoPreparo: '1h 45 min',
+    gruposObrigatorios: [['farinha de trigo', 'trigo']],
+    gruposOpcionais: [['leite'], ['oleo', 'manteiga', 'margarina'], ['acucar']],
+    proibidosNaCombinacao: ['feijao', 'macarrao', 'sardinha', 'atum', 'molho'],
+    ingredientesLista: [
+      '1 kg de farinha de trigo',
+      '10g de fermento biológico seco',
+      '2 xícaras de leite ou água morna',
+      '1/2 xícara de óleo',
+      '2 colheres de sopa de açúcar',
+      '1 colher de sopa rasa de sal',
+      '2 ovos inteiros',
+    ],
+    complementosCozinha: ['Farinha de trigo, fermento biológico, ovos e sal'],
+    passosPreparo: () => [
+      'Dissolva o fermento e o açúcar no leite ou água morna e misture os ovos e o óleo.',
+      'Adicione o sal e incorpore a farinha de trigo aos poucos até desgrudar das mãos.',
+      'Sove por 10 minutos, deixe crescer até dobrar de volume, modele os pães e asse a 180°C por 35 minutos.',
+    ],
+    dicaCarinhosa: 'Use líquidos apenas mornos (nunca ferventes) para o fermento agir perfeitamente.',
+    fonteNome: 'Receiteria - Pão Caseiro Fofinho',
+    fonteUrl: 'https://www.receiteria.com.br/receita/pao-caseiro-fofinho/',
   },
 ];
 
@@ -454,14 +702,129 @@ export function executarPredicaoConsumoML(
   });
 }
 
+function moldeCasaPratoSolicitado(pratoNorm: string, molde: MoldeReceita): boolean {
+  const tituloNorm = removerAcentos(molde.titulo);
+  if (tituloNorm.includes(pratoNorm)) return true;
+  const stop = new Set(['de', 'do', 'da', 'com', 'para', 'e', 'em', 'na', 'no']);
+  const mod = new Set(['caseiro', 'caseira', 'simples', 'facil', 'fofinho', 'cremoso', 'tradicional']);
+  const tokensPrato = pratoNorm.split(' ').filter((w) => w.length >= 2 && !stop.has(w));
+  const tokensTitulo = tituloNorm.split(' ').filter((w) => w.length >= 2 && !stop.has(w));
+  if (tokensPrato.length === 0 || tokensTitulo.length === 0) return false;
+  const substantivos = tokensPrato.filter((t) => !mod.has(t));
+  const alvos = substantivos.length > 0 ? substantivos : [tokensPrato[0]];
+  return alvos.every((t) => tokensTitulo.some((tt) => tt === t || (t.length >= 4 && tt.includes(t))));
+}
+
+function loteCasaTextoIngredienteLocal(lote: LoteEstoqueDora, ing: string): boolean {
+  const nomeLote = removerAcentos(lote.nome_produto);
+  const ingNorm = removerAcentos(ing);
+  if (
+    nomeLote.includes('condensado') ||
+    nomeLote.includes('creme de leite') ||
+    nomeLote.includes('leite de coco')
+  ) {
+    if (ingNorm.includes('leite') && !ingNorm.includes('condensado') && !ingNorm.includes('creme') && !ingNorm.includes('coco')) {
+      return false;
+    }
+  }
+  if (nomeLote.includes('farinha') && ingNorm.includes('farinha')) {
+    const tipos = ['trigo', 'mandioca', 'rosca', 'lactea', 'milho', 'aveia', 'arroz'];
+    const tL = tipos.filter((t) => nomeLote.includes(t));
+    const tI = tipos.filter((t) => ingNorm.includes(t));
+    if (tL.length > 0 && tI.length > 0 && !tL.some((t) => tI.includes(t))) return false;
+  }
+  const tokensLote = nomeLote.split(' ').filter((w) => w.length >= 3);
+  const tokensIng = ingNorm.split(' ').filter((w) => w.length >= 3);
+  return tokensLote.some((tl) => tokensIng.some((ti) => tl === ti || tl.includes(ti) || ti.includes(tl)));
+}
+
 export function selecionarReceitaVerdadeiraDoEstoque(
   lotesAtivos: LoteEstoqueDora[],
   perguntaUsuario: string = '',
   idUltimaReceita?: string,
 ): { receita: ReceitaSugerida; lotesDestaque: LoteEstoqueDora[] } | null {
-  const lotesValidos = lotesAtivos.filter(
-    (l) => l.quantidade_atual_pacote > 0 && l.diasRestantes >= -2 && ehItemAlimenticio(l),
-  );
+  const lotesValidos = lotesAtivos.filter(loteValidoParaReceita);
+  const pratoPedido = extrairPratoSolicitadoLocal(perguntaUsuario);
+
+  if (pratoPedido) {
+    const moldeCorrespondente = CATALOGO_RECEITAS_REAIS.find((m) =>
+      moldeCasaPratoSolicitado(pratoPedido.normalizado, m),
+    );
+    if (moldeCorrespondente) {
+      const listaIng = moldeCorrespondente.ingredientesLista || moldeCorrespondente.complementosCozinha;
+      const lotesCasados: LoteEstoqueDora[] = [];
+      const linhasEst: string[] = [];
+      const linhasComp: string[] = [];
+
+      for (const ing of listaIng) {
+        const loteMatch = lotesValidos.find((l) => loteCasaTextoIngredienteLocal(l, ing));
+        if (loteMatch) {
+          if (!lotesCasados.some((x) => x.id_lote_produto === loteMatch.id_lote_produto)) {
+            lotesCasados.push(loteMatch);
+          }
+          linhasEst.push(
+            `• ${ing} — temos ${loteMatch.nome_produto} em "${loteMatch.local_descricao}" (${formatarPrazoAmigavel(loteMatch.diasRestantes)})`,
+          );
+        } else {
+          linhasComp.push(`• ${ing}`);
+        }
+      }
+
+      return {
+        lotesDestaque: lotesCasados,
+        receita: {
+          id: moldeCorrespondente.id,
+          titulo: moldeCorrespondente.titulo,
+          rendimento: moldeCorrespondente.rendimento,
+          tempoPreparo: moldeCorrespondente.tempoPreparo,
+          ingredientesEstoque: linhasEst.join('\n'),
+          ingredientesComplementares: linhasComp.join('\n'),
+          modoPreparo: moldeCorrespondente
+            .passosPreparo(lotesCasados.map((l) => l.nome_produto))
+            .map((p, idx) => `${idx + 1}. ${p}`)
+            .join('\n'),
+          dicaDora: moldeCorrespondente.dicaCarinhosa,
+          fonteNome: moldeCorrespondente.fonteNome,
+          fonteUrl: moldeCorrespondente.fonteUrl,
+          origemBusca: 'catalogo_verificado',
+        },
+      };
+    }
+
+    const lotesCasados = lotesValidos.filter((l) =>
+      loteCasaTextoIngredienteLocal(l, pratoPedido.normalizado),
+    );
+    const linhasEst = lotesCasados.map(
+      (l) =>
+        `• ${l.nome_produto}: ${l.quantidade_atual_pacote} pacote(s) em "${l.local_descricao}" (${formatarPrazoAmigavel(l.diasRestantes)})`,
+    );
+    const qUrl = encodeURIComponent(pratoPedido.normalizado);
+    return {
+      lotesDestaque: lotesCasados,
+      receita: {
+        id: `prato-${pratoPedido.normalizado.replace(/\s+/g, '-')}`,
+        titulo: pratoPedido.exibicao,
+        rendimento: 'A definir conforme porções',
+        tempoPreparo: '40 min',
+        ingredientesEstoque: linhasEst.join('\n'),
+        ingredientesComplementares:
+          `• Ingredientes tradicionais para preparar ${pratoPedido.exibicao}\n` +
+          '• Temperos naturais, água e complementos básicos da cozinha',
+        modoPreparo:
+          `1. Separe os ingredientes tradicionais da receita de ${pratoPedido.exibicao}, aproveitando primeiro eventuais itens válidos do estoque.\n` +
+          `2. Siga a ordem de preparo da receita completa de ${pratoPedido.exibicao}.\n` +
+          '3. Caso utilize itens da despensa, registre a saída no menu Estoque após finalizar.',
+        dicaDora:
+          linhasEst.length > 0
+            ? `Cruzei ${pratoPedido.exibicao} com o estoque válido (excluindo itens zerados e vencidos).`
+            : `Nenhum ingrediente específico de ${pratoPedido.exibicao} constava no estoque válido atual.`,
+        fonteNome: `Receiteria - Receita de ${pratoPedido.exibicao}`,
+        fonteUrl: `https://www.receiteria.com.br/?s=${qUrl}`,
+        origemBusca: 'prato_solicitado_offline',
+      },
+    };
+  }
+
   if (lotesValidos.length === 0) return null;
 
   const textoPergunta = removerAcentos(perguntaUsuario);
@@ -709,7 +1072,10 @@ export function responderConversaDora(
     };
   }
 
+  const pratoPedido = extrairPratoSolicitadoLocal(pergunta);
+
   if (
+    pratoPedido !== null ||
     p.includes('receita') ||
     p.includes('cozinhar') ||
     p.includes('cardapio') ||
@@ -722,13 +1088,13 @@ export function responderConversaDora(
     p.includes('outra opcao') ||
     p.includes('outra ideia')
   ) {
-    if (lotesReais.length === 0) {
+    if (lotesReais.length === 0 && !pratoPedido) {
       return {
         texto:
           `# Sugestão de Receita\n` +
           `## Sem ingredientes disponíveis\n` +
-          `• **Despensa vazia:** Cadastre alimentos em **Entrada de Alimentos**.\n` +
-          `• **Automático:** Assim que houver pacotes, busco receitas usando o que vence antes.`,
+          `• **Despensa vazia:** Cadastre alimentos em **Entrada de Alimentos** ou peça um prato específico (ex.: "receita de pão caseiro").\n` +
+          `• **Automático:** Assim que houver pacotes válidos, busco receitas usando o que vence antes.`,
         atalho: { rotulo: 'Registrar Entrada de Alimentos', rota: '/stock-add', icone: 'plus-circle' },
         provedorIa: 'ml_local',
       };
@@ -744,8 +1110,8 @@ export function responderConversaDora(
         texto:
           `# Atenção às Validades\n` +
           `## Sem lotes alimentícios aptos para preparo\n` +
-          `• **Status:** Os lotes encontrados estão vencidos ou são itens de higiene e limpeza.\n` +
-          `• **Ação recomendada:** Realize a conferência em **Saída / Baixa**.`,
+          `• **Status:** Os lotes encontrados estão zerados, vencidos ou são itens de higiene e limpeza.\n` +
+          `• **Ação recomendada:** Realize a conferência em **Saída / Baixa** ou peça um prato específico (ex.: "pão caseiro").`,
         atalho: { rotulo: 'Ver Saída e Descartes', rota: '/stock-remove', icone: 'minus-circle' },
         provedorIa: 'ml_local',
       };
@@ -754,10 +1120,27 @@ export function responderConversaDora(
     const { receita, lotesDestaque } = resultadoReceita;
     const itemFoco = lotesDestaque[0];
 
+    if (!itemFoco) {
+      return {
+        texto:
+          `# ${receita.titulo}\n` +
+          `## Receita para o prato solicitado\n` +
+          `• **Estoque válido:** Nenhum ingrediente desta receita foi localizado no estoque válido atual (itens zerados e vencidos são excluídos).\n` +
+          `• **Lista e preparo:** Veja os ingredientes necessários e o passo a passo no cartão abaixo.`,
+        receita,
+        sugestoesContinuacao: [
+          'O que temos no estoque hoje?',
+          'Sugerir receita com os produtos do estoque',
+          'O que vence logo?',
+        ],
+        provedorIa: 'ml_local',
+      };
+    }
+
     return {
       texto:
-        `# Receita Sugerida com o Estoque\n` +
-        `## Prioridade de uso imediato (FEFO)\n` +
+        `# ${receita.titulo}\n` +
+        `## Prioridade no estoque válido (FEFO)\n` +
         `• **Ingrediente foco:** ${itemFoco.nome_produto}\n` +
         `• **Localização:** ${itemFoco.local_descricao}\n` +
         `• **Prazo:** ${formatarPrazoAmigavel(itemFoco.diasRestantes)}`,
@@ -1140,7 +1523,15 @@ export async function conversarComDora({
           fonteNome: String(recRaw.fonte_nome || recRaw.fonteNome || 'Site de Receitas'),
           fonteUrl: String(recRaw.fonte_url || recRaw.fonteUrl || 'https://www.receiteria.com.br'),
           origemBusca:
-            recRaw.origem_busca === 'web_tempo_real' ? 'web_tempo_real' : 'catalogo_verificado',
+            recRaw.origem_busca === 'web_tempo_real'
+              ? 'web_tempo_real'
+              : recRaw.origem_busca === 'ia_com_estoque'
+                ? 'ia_com_estoque'
+                : recRaw.origem_busca === 'ia_prato_solicitado'
+                  ? 'ia_prato_solicitado'
+                  : recRaw.origem_busca === 'prato_solicitado_offline'
+                    ? 'prato_solicitado_offline'
+                    : 'catalogo_verificado',
           scoreMl: typeof recRaw.score_ml === 'number' ? recRaw.score_ml : undefined,
         };
       }

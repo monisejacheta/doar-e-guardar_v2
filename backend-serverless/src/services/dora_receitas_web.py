@@ -27,14 +27,17 @@ except ImportError:
     requests = None  # type: ignore[assignment]
 
 from src.services.dora_ml import (
+    _lote_casa_ingrediente,
     calcular_dias_ate_vencimento,
     eh_item_alimenticio,
+    extrair_prato_solicitado,
+    filtrar_lotes_validos_receita,
     normalizar_texto,
 )
 
 USER_AGENT_WEB = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 DoarEGuardar/2.0"
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
 DOMINIOS_RECEITAS_CONFIAVEIS: Dict[str, str] = {
@@ -201,6 +204,15 @@ def extrair_receita_jsonld_html(html_texto: str, url_fonte: str) -> Optional[Dic
                 rendimento = f"{rendimento} porções"
 
             fonte_nome = _inferir_fonte_nome(url_fonte, no)
+            descricao_bruta = _limpar_html_texto(no.get("description") or "")
+            dica_dora = (
+                descricao_bruta[:160].rstrip(" ,;.") + "..."
+                if len(descricao_bruta) > 160
+                else (
+                    descricao_bruta
+                    or f"Receita real encontrada em {fonte_nome}, priorizando ingredientes do seu estoque!"
+                )
+            )
             slug = re.sub(r"[^a-z0-9]+", "-", normalizar_texto(titulo)).strip("-")[:48]
             modo_preparo = "\n".join(
                 f"{idx + 1}. {re.sub(r'^\d+[.)\s]+', '', passo)}"
@@ -215,7 +227,7 @@ def extrair_receita_jsonld_html(html_texto: str, url_fonte: str) -> Optional[Dic
                 "tempo_preparo": tempo,
                 "ingredientes_lista": ingredientes[:14],
                 "modo_preparo": modo_preparo,
-                "dica_dora": f"Receita real encontrada em {fonte_nome}, priorizando ingredientes do seu estoque!",
+                "dica_dora": dica_dora,
                 "fonte_nome": f"{fonte_nome} - {titulo}",
                 "fonte_url": url_fonte,
                 "origem_busca": "web_tempo_real",
@@ -234,11 +246,12 @@ def _eh_url_receita_confiavel(url: str) -> bool:
         return False
 
 
-def _requisitar_html(url: str, timeout: float = 3.5) -> Optional[str]:
+def _requisitar_html(url: str, timeout: float = 4.5) -> Optional[str]:
     headers = {
         "User-Agent": USER_AGENT_WEB,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.5",
+        "Accept-Encoding": "gzip, deflate",
     }
     try:
         if requests is not None:
@@ -264,45 +277,133 @@ def _requisitar_html(url: str, timeout: float = 3.5) -> Optional[str]:
         return None
 
 
-def _buscar_links_receiteria(consulta: str, limite: int = 3) -> List[str]:
+def _requisitar_json(url: str, timeout: float = 4.5) -> Optional[Any]:
+    headers = {
+        "User-Agent": USER_AGENT_WEB,
+        "Accept": "application/json,text/plain,*/*",
+        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.5",
+        "Accept-Encoding": "gzip, deflate",
+    }
+    try:
+        if requests is not None:
+            resp = requests.get(url, headers=headers, timeout=timeout)
+            if resp.status_code == 200 and resp.text:
+                return json.loads(resp.text)
+            return None
+
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return None
+            bruto = resp.read()
+            if not bruto:
+                return None
+            if bruto.startswith(b"\x1f\x8b") or resp.headers.get("Content-Encoding") == "gzip":
+                bruto = gzip.decompress(bruto)
+            return json.loads(bruto.decode("utf-8", errors="ignore"))
+    except Exception:
+        return None
+
+
+def _buscar_links_receiteria(consulta: str, limite: int = 4) -> List[str]:
     q = urllib.parse.quote_plus(consulta)
-    html_txt = _requisitar_html(f"https://www.receiteria.com.br/?s={q}", timeout=3.2)
-    if not html_txt:
-        return []
-    links = re.findall(r'href=["\'](https://www\.receiteria\.com\.br/receita/[^"\'#?\s]+/?)["\']', html_txt)
     vistos: List[str] = []
-    for link in links:
-        if link not in vistos:
-            vistos.append(link)
+
+    # 1. WordPress REST API oficial (retorna URLs reais sem depender de HTML)
+    wp_json = _requisitar_json(
+        f"https://www.receiteria.com.br/wp-json/wp/v2/search?search={q}&per_page={limite + 2}",
+        timeout=4.2,
+    )
+    if isinstance(wp_json, list):
+        for item in wp_json:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            if "/receita/" in url and url not in vistos:
+                vistos.append(url)
+            if len(vistos) >= limite:
+                return vistos
+
+    # 2. Fallback HTML da pesquisa
+    html_txt = _requisitar_html(f"https://www.receiteria.com.br/?s={q}", timeout=4.2)
+    if not html_txt:
+        return vistos
+
+    for link in re.findall(
+        r'href=["\'](https://www\.receiteria\.com\.br/receita/[^"\'#?\s]+/?|/receita/[^"\'#?\s]+/?)["\']',
+        html_txt,
+    ):
+        url_full = (
+            f"https://www.receiteria.com.br{link}" if link.startswith("/") else link
+        )
+        if url_full not in vistos:
+            vistos.append(url_full)
         if len(vistos) >= limite:
             break
     return vistos
 
 
-def _buscar_links_tudoreceitas(consulta: str, limite: int = 3) -> List[str]:
-    q = urllib.parse.quote_plus(consulta)
-    html_txt = _requisitar_html(f"https://www.tudoreceitas.com/pesquisa?q={q}", timeout=3.2)
-    if not html_txt:
-        return []
-    links = re.findall(r'href=["\'](https://www\.tudoreceitas\.com/receita-de-[^"\'#?\s]+\.html)["\']', html_txt)
+def _buscar_links_tudoreceitas(consulta: str, limite: int = 4) -> List[str]:
+    q_path = urllib.parse.quote(consulta.strip())
+    q_query = urllib.parse.quote_plus(consulta.strip())
     vistos: List[str] = []
-    for link in links:
-        if link not in vistos:
-            vistos.append(link)
-        if len(vistos) >= limite:
+
+    for url_busca in (
+        f"https://www.tudoreceitas.com/pesquisa/q/{q_path}",
+        f"https://www.tudoreceitas.com/pesquisa?q={q_query}",
+    ):
+        html_txt = _requisitar_html(url_busca, timeout=4.2)
+        if not html_txt:
+            continue
+        for link in re.findall(
+            r'href=["\'](https://www\.tudoreceitas\.com/receita-[^"\'#?\s]+\.html|/receita-[^"\'#?\s]+\.html)["\']',
+            html_txt,
+        ):
+            url_full = (
+                f"https://www.tudoreceitas.com{link}" if link.startswith("/") else link
+            )
+            if url_full not in vistos:
+                vistos.append(url_full)
+            if len(vistos) >= limite:
+                return vistos
+        if vistos:
             break
     return vistos
 
 
-def _buscar_links_tudogostoso(consulta: str, limite: int = 3) -> List[str]:
+def _buscar_links_wp_portais(consulta: str, limite: int = 4) -> List[str]:
     q = urllib.parse.quote_plus(consulta)
-    html_txt = _requisitar_html(f"https://www.tudogostoso.com.br/busca?q={q}", timeout=3.2)
+    vistos: List[str] = []
+    for base in ("https://www.guiadacozinha.com.br", "https://panelinha.com.br"):
+        wp_json = _requisitar_json(
+            f"{base}/wp-json/wp/v2/search?search={q}&per_page=3",
+            timeout=4.0,
+        )
+        if not isinstance(wp_json, list):
+            continue
+        for item in wp_json:
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            if _eh_url_receita_confiavel(url) and url not in vistos:
+                vistos.append(url)
+            if len(vistos) >= limite:
+                return vistos
+    return vistos
+
+
+def _buscar_links_tudogostoso(consulta: str, limite: int = 4) -> List[str]:
+    q = urllib.parse.quote_plus(consulta)
+    html_txt = _requisitar_html(f"https://www.tudogostoso.com.br/busca?q={q}", timeout=4.2)
     if not html_txt:
         return []
-    links = re.findall(r'href=["\'](/receita/[^"\'#?\s]+\.html)["\']', html_txt)
+    links = re.findall(
+        r'href=["\']((?:https://www\.tudogostoso\.com\.br)?/receita/[^"\'#?\s]+\.html)["\']',
+        html_txt,
+    )
     vistos: List[str] = []
     for rel in links:
-        full = f"https://www.tudogostoso.com.br{rel}"
+        full = rel if rel.startswith("http") else f"https://www.tudogostoso.com.br{rel}"
         if full not in vistos:
             vistos.append(full)
         if len(vistos) >= limite:
@@ -311,8 +412,10 @@ def _buscar_links_tudogostoso(consulta: str, limite: int = 3) -> List[str]:
 
 
 def _buscar_links_duckduckgo(consulta: str, limite: int = 4) -> List[str]:
-    q = urllib.parse.quote_plus(f"receita {consulta} site:receiteria.com.br OR site:tudoreceitas.com OR site:tudogostoso.com.br")
-    html_txt = _requisitar_html(f"https://html.duckduckgo.com/html/?q={q}", timeout=3.5)
+    q = urllib.parse.quote_plus(
+        f"receita {consulta} site:receiteria.com.br OR site:tudoreceitas.com OR site:tudogostoso.com.br"
+    )
+    html_txt = _requisitar_html(f"https://html.duckduckgo.com/html/?q={q}", timeout=4.2)
     if not html_txt:
         return []
     candidatos: List[str] = []
@@ -328,27 +431,55 @@ def _buscar_links_duckduckgo(consulta: str, limite: int = 4) -> List[str]:
 def _simplificar_nome_ingrediente_busca(nome_produto: str) -> str:
     norm = normalizar_texto(nome_produto)
     mapeamento_nucleo = [
+        ("leite condensado", "leite condensado"),
+        ("creme de leite", "creme de leite"),
+        ("leite de coco", "leite de coco"),
+        ("doce de leite", "doce de leite"),
+        ("farinha lactea", "farinha lactea"),
+        ("farinha de trigo", "farinha de trigo"),
+        ("farinha de mandioca", "farinha de mandioca"),
+        ("farinha de rosca", "farinha de rosca"),
+        ("molho de tomate", "molho de tomate"),
+        ("extrato de tomate", "molho de tomate"),
+        ("polpa de tomate", "molho de tomate"),
+        ("milho verde", "milho verde"),
+        ("grao de bico", "grao de bico"),
+        ("amido de milho", "amido de milho"),
         ("arroz", "arroz"),
         ("feijao", "feijao"),
+        ("espaguete", "macarrao"),
+        ("parafuso", "macarrao"),
+        ("penne", "macarrao"),
         ("macarrao", "macarrao"),
-        ("espaguete", "espaguete"),
         ("massa", "macarrao"),
         ("leite", "leite"),
+        ("flocao", "fuba"),
+        ("milharina", "fuba"),
+        ("cuscuz", "cuscuz"),
         ("fuba", "fuba"),
-        ("farinha de trigo", "farinha de trigo"),
+        ("tapioca", "tapioca"),
         ("farinha", "farinha"),
         ("aveia", "aveia"),
         ("sardinha", "sardinha"),
         ("atum", "atum"),
         ("lentilha", "lentilha"),
-        ("milho", "milho"),
         ("ervilha", "ervilha"),
-        ("molho de tomate", "molho de tomate"),
-        ("extrato de tomate", "molho de tomate"),
+        ("milho", "milho"),
         ("biscoito", "biscoito"),
+        ("bolacha", "biscoito"),
         ("achocolatado", "achocolatado"),
+        ("chocolate", "chocolate"),
+        ("cafe", "cafe"),
         ("acucar", "acucar"),
+        ("margarina", "manteiga"),
+        ("manteiga", "manteiga"),
+        ("azeite", "azeite"),
         ("oleo", "oleo"),
+        ("frango", "frango"),
+        ("carne", "carne"),
+        ("ovo", "ovo"),
+        ("batata", "batata"),
+        ("cenoura", "cenoura"),
     ]
     for chave, termo_busca in mapeamento_nucleo:
         if chave in norm:
@@ -361,16 +492,29 @@ def montar_consultas_receitas(
     lotes_ativos: List[Dict[str, Any]],
     pergunta_usuario: str = "",
     entidades: Optional[Dict[str, Any]] = None,
+    ultimas_receitas_ids: Optional[List[str]] = None,
+    permitir_fallback_data_antiga: bool = False,
 ) -> List[str]:
-    """Gera de 1 a 2 consultas gastronômicas compatíveis com os alimentos do estoque (prioridade FEFO)."""
-    lotes_food = [
-        l for l in (lotes_ativos or [])
-        if int(l.get("quantidade_atual_pacote", 1) or 0) > 0 and eh_item_alimenticio(l)
-    ]
-    lotes_food.sort(key=lambda l: calcular_dias_ate_vencimento(l.get("data_validade_lote")))
+    """
+    Gera de 1 a 3 consultas gastronômicas:
+    - Se o usuário pediu um prato específico (ex.: 'pão caseiro'), busca EXCLUSIVAMENTE esse prato;
+    - Caso contrário, gera consultas compatíveis com os alimentos válidos do estoque (sem zerados/vencidos, ordem FEFO).
+    """
+    entidades = entidades or {}
+    prato_solicitado = normalizar_texto(
+        entidades.get("prato_solicitado") or extrair_prato_solicitado(pergunta_usuario) or ""
+    )
+    if prato_solicitado:
+        return [prato_solicitado, f"receita de {prato_solicitado}"]
+
+    lotes_food = filtrar_lotes_validos_receita(
+        lotes_ativos,
+        permitir_fallback_data_antiga=permitir_fallback_data_antiga,
+    )
+    if not lotes_food:
+        return []
 
     consultas: List[str] = []
-    entidades = entidades or {}
     mencionados = [
         _simplificar_nome_ingrediente_busca(p)
         for p in (entidades.get("produtos_mencionados") or [])
@@ -379,48 +523,64 @@ def montar_consultas_receitas(
     if mencionados:
         consultas.append(" ".join(dict.fromkeys(mencionados[:2])))
 
-    # Seleciona os ingredientes principais em risco/vencimento próximo formando pares compatíveis
     nucleos_estoque: List[str] = []
     for lote in lotes_food:
         termo = _simplificar_nome_ingrediente_busca(str(lote.get("nome_produto", "")))
         if termo and termo not in nucleos_estoque:
             nucleos_estoque.append(termo)
 
-    if nucleos_estoque:
-        primeiro = nucleos_estoque[0]
-        pares_compat = {
-            "arroz": {"feijao", "leite", "sardinha", "atum", "milho"},
-            "feijao": {"arroz", "farinha"},
-            "leite": {"arroz", "fuba", "aveia", "biscoito", "achocolatado", "farinha"},
-            "macarrao": {"molho de tomate", "sardinha", "atum", "ervilha", "milho"},
-            "espaguete": {"molho de tomate", "sardinha", "atum"},
-            "fuba": {"leite", "farinha"},
-            "aveia": {"leite", "acucar"},
-            "sardinha": {"macarrao", "arroz"},
-            "atum": {"macarrao", "arroz"},
-        }
-        segundo = next(
-            (n for n in nucleos_estoque[1:] if n in pares_compat.get(primeiro, set())),
-            None,
-        )
-        tipo_ref = entidades.get("tipo_refeicao")
-        if segundo:
-            q = f"{primeiro} com {segundo}"
-        else:
-            q = f"{tipo_ref} com {primeiro}" if tipo_ref else primeiro
-        if q not in consultas:
-            consultas.append(q)
+    pares_compat = {
+        "arroz": {"feijao", "leite", "sardinha", "atum", "milho", "milho verde", "frango", "carne", "cenoura"},
+        "feijao": {"arroz", "farinha de mandioca", "farinha"},
+        "leite": {"arroz", "fuba", "aveia", "biscoito", "achocolatado", "farinha de trigo", "leite condensado", "cafe"},
+        "leite condensado": {"leite", "creme de leite", "biscoito", "milho", "cafe"},
+        "creme de leite": {"macarrao", "molho de tomate", "leite condensado", "frango", "atum"},
+        "macarrao": {"molho de tomate", "sardinha", "atum", "ervilha", "milho verde", "creme de leite", "frango"},
+        "fuba": {"leite", "farinha de trigo", "molho de tomate", "acucar"},
+        "aveia": {"leite", "acucar", "achocolatado"},
+        "sardinha": {"macarrao", "arroz", "molho de tomate", "farinha de trigo"},
+        "atum": {"macarrao", "arroz", "creme de leite", "milho verde"},
+        "farinha de trigo": {"leite", "fuba", "acucar", "ovo", "manteiga"},
+        "biscoito": {"leite", "leite condensado", "creme de leite", "achocolatado"},
+        "lentilha": {"arroz", "cenoura", "batata"},
+        "grao de bico": {"arroz", "molho de tomate", "atum"},
+        "tapioca": {"leite", "leite de coco", "leite condensado"},
+    }
 
-    return consultas[:2] or ["receita simples economica"]
+    if nucleos_estoque:
+        pares_encontrados: List[str] = []
+        for idx_p, base in enumerate(nucleos_estoque[:3]):
+            par = next(
+                (n for n in nucleos_estoque[idx_p + 1 :] if n in pares_compat.get(base, set())),
+                None,
+            )
+            if par:
+                q_par = f"{base} com {par}"
+                if q_par not in pares_encontrados:
+                    pares_encontrados.append(q_par)
+
+        rotacao = len(ultimas_receitas_ids or [])
+        if pares_encontrados:
+            q_esc = pares_encontrados[rotacao % len(pares_encontrados)]
+            if q_esc not in consultas:
+                consultas.append(q_esc)
+
+        tipo_ref = entidades.get("tipo_refeicao")
+        for n in nucleos_estoque[:2]:
+            q_ind = f"{tipo_ref} com {n}" if tipo_ref and n == nucleos_estoque[0] else n
+            if q_ind not in consultas:
+                consultas.append(q_ind)
+
+    return consultas[:3] or ["receita simples economica"]
 
 
 def buscar_receitas_na_internet(
     consultas: List[str],
     permitir_rede: Optional[bool] = None,
-    limite_receitas: int = 4,
+    limite_receitas: int = 5,
 ) -> List[Dict[str, Any]]:
     """
-    Busca receitas reais na web brasileira usando cache TTL + parsers Schema.org JSON-LD.
+    Busca receitas reais na web brasileira usando cache TTL (apenas para acertos) + parsers Schema.org JSON-LD.
     Respeita guarda de ambiente de testes quando não explicitamente habilitado.
     """
     if permitir_rede is False:
@@ -436,46 +596,55 @@ def buscar_receitas_na_internet(
     receitas_encontradas: List[Dict[str, Any]] = []
     urls_vistas = set()
 
-    for consulta in consultas[:2]:
+    for consulta in consultas[:3]:
         chave_cache = normalizar_texto(consulta)
         if chave_cache in _CACHE_BUSCA_WEB:
             ts, cached = _CACHE_BUSCA_WEB[chave_cache]
-            if agora - ts <= CACHE_TTL_SEGUNDOS:
+            if cached and agora - ts <= CACHE_TTL_SEGUNDOS:
                 for item in cached:
                     if item["fonte_url"] not in urls_vistas:
                         urls_vistas.add(item["fonte_url"])
                         receitas_encontradas.append(item)
+                if len(receitas_encontradas) >= limite_receitas:
+                    break
                 continue
 
-        # Coleta links candidatos em cascata rápida
+        # Coleta links em paralelo nos portais brasileiros confiáveis
         links_candidatos: List[str] = []
-        for buscador in (_buscar_links_receiteria, _buscar_links_tudoreceitas, _buscar_links_tudogostoso):
+        buscadores = (
+            _buscar_links_receiteria,
+            _buscar_links_tudoreceitas,
+            _buscar_links_wp_portais,
+            _buscar_links_tudogostoso,
+        )
+        with ThreadPoolExecutor(max_workers=4) as exec_links:
+            futuros_links = [exec_links.submit(fn, consulta, 3) for fn in buscadores]
             try:
-                encontrados = buscador(consulta, limite=2)
-                for u in encontrados:
-                    if u not in links_candidatos:
-                        links_candidatos.append(u)
-            except Exception:
-                continue
-            if len(links_candidatos) >= 3:
-                break
-
-        if not links_candidatos:
-            try:
-                links_candidatos.extend(_buscar_links_duckduckgo(consulta, limite=3))
+                for fut in as_completed(futuros_links, timeout=5.2):
+                    try:
+                        for u in fut.result() or []:
+                            if u not in links_candidatos:
+                                links_candidatos.append(u)
+                    except Exception:
+                        continue
             except Exception:
                 pass
 
-        links_para_baixar = [u for u in links_candidatos if u not in urls_vistas][:3]
+        if not links_candidatos:
+            try:
+                links_candidatos.extend(_buscar_links_duckduckgo(consulta, limite=4))
+            except Exception:
+                pass
+
+        links_para_baixar = [u for u in links_candidatos if u not in urls_vistas][:4]
         if not links_para_baixar:
-            _CACHE_BUSCA_WEB[chave_cache] = (agora, [])
             continue
 
         lote_receitas: List[Dict[str, Any]] = []
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            futuros = {executor.submit(_requisitar_html, url, 3.5): url for url in links_para_baixar}
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futuros = {executor.submit(_requisitar_html, url, 4.5): url for url in links_para_baixar}
             try:
-                for fut in as_completed(futuros, timeout=5.5):
+                for fut in as_completed(futuros, timeout=7.0):
                     url = futuros[fut]
                     try:
                         html_pagina = fut.result()
@@ -491,11 +660,127 @@ def buscar_receitas_na_internet(
             except Exception:
                 pass
 
-        _CACHE_BUSCA_WEB[chave_cache] = (agora, lote_receitas)
+        # Nunca armazena falhas vazias no cache (evita travar buscas subsequentes por 15 min)
+        if lote_receitas:
+            _CACHE_BUSCA_WEB[chave_cache] = (agora, lote_receitas)
         if len(receitas_encontradas) >= limite_receitas:
             break
 
     return receitas_encontradas[:limite_receitas]
+
+
+def construir_receita_dinamica_estoque(
+    lotes_ativos: List[Dict[str, Any]],
+    pergunta_usuario: str = "",
+    permitir_fallback_data_antiga: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """
+    Constrói uma sugestão prática usando exclusivamente lotes alimentícios válidos
+    (sem itens zerados ou vencidos) quando nenhuma receita externa/catálogo casar.
+    """
+    lotes_food = filtrar_lotes_validos_receita(
+        lotes_ativos,
+        permitir_fallback_data_antiga=permitir_fallback_data_antiga,
+    )
+    if not lotes_food:
+        return None
+    principal = lotes_food[0]
+    nome_p = str(principal.get("nome_produto") or "Alimento").strip()
+    local_p = str(principal.get("local_descricao") or principal.get("local") or "Despensa").strip()
+    qtd_p = int(float(principal.get("quantidade_atual_pacote", 1) or 1))
+    dias_p = calcular_dias_ate_vencimento(principal.get("data_validade_lote"))
+    prazo_txt = f"vence em {dias_p}d" if 0 <= dias_p < 900 else "validade ok"
+
+    termo_busca = urllib.parse.quote_plus(_simplificar_nome_ingrediente_busca(nome_p) or nome_p)
+    return {
+        "id": f"dinamica-{principal.get('id_lote_produto', 'estoque')}",
+        "titulo": f"Preparo Caseiro com {nome_p}",
+        "rendimento": "20 a 25 porções",
+        "tempo_preparo": "30 min",
+        "ingredientes_estoque": [f"{nome_p}: {qtd_p} pct(s) em \"{local_p}\" ({prazo_txt})"],
+        "ingredientes_estoque_lista": [f"• {nome_p}: {qtd_p} pct(s) em \"{local_p}\" ({prazo_txt})"],
+        "ingredientes_complementares_lista": ["• Temperos naturais e água filtrada da cozinha"],
+        "ingredientes_estoque_texto": f"• {nome_p}: {qtd_p} pct(s) em \"{local_p}\" ({prazo_txt})",
+        "ingredientes_complementares": "• Temperos naturais e água filtrada da cozinha",
+        "modo_preparo": (
+            f"1. Retire {nome_p} armazenado em \"{local_p}\" priorizando o lote com menor validade.\n"
+            f"2. Prepare de acordo com o cardápio da cozinha combinando apenas ingredientes compatíveis.\n"
+            "3. Após o preparo, registre a saída no menu Estoque do aplicativo."
+        ),
+        "dica_dora": f"Sugestão gerada diretamente com base no seu estoque válido ({nome_p}).",
+        "fonte_nome": f"Receiteria - Buscar receitas com {nome_p}",
+        "fonte_url": f"https://www.receiteria.com.br/?s={termo_busca}",
+        "origem_busca": "catalogo_verificado",
+        "score_ml": 75,
+        "lotes_destaque": [principal],
+    }
+
+
+def construir_receita_prato_solicitado_offline(
+    prato_solicitado: str,
+    prato_exibicao: Optional[str] = None,
+    lotes_validos: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Fallback específico quando o usuário pede um prato próprio (ex.: 'lasanha de frango')
+    e não há internet/LLM disponível nem receita exata no catálogo estático.
+    Jamais substitui por receitas aleatórias do estoque.
+    """
+    nome_prato = (prato_exibicao or "").strip() or (
+        " ".join(w.capitalize() for w in normalizar_texto(prato_solicitado).split())
+        or "Receita Solicitada"
+    )
+    lotes_food = filtrar_lotes_validos_receita(lotes_validos)
+
+    lotes_casados: List[Dict[str, Any]] = []
+    linhas_estoque: List[str] = []
+    for lote in lotes_food:
+        if _lote_casa_ingrediente(lote, prato_solicitado):
+            lotes_casados.append(lote)
+            local = lote.get("local_descricao") or lote.get("local") or "Despensa"
+            dias = calcular_dias_ate_vencimento(lote.get("data_validade_lote"))
+            prazo = f"vence em {dias}d" if 0 <= dias < 900 else "validade ok"
+            linhas_estoque.append(f"• {lote.get('nome_produto')} em \"{local}\" ({prazo})")
+
+    complementos = [
+        f"• Ingredientes tradicionais para preparar {nome_prato}",
+        "• Temperos naturais, água e complementos básicos da cozinha",
+    ]
+    if not linhas_estoque:
+        dica = (
+            f"Nenhum ingrediente específico de {nome_prato} foi encontrado no estoque válido atual "
+            "(itens zerados e vencidos são sempre excluídos)."
+        )
+    else:
+        dica = (
+            f"Encontrei ingredientes válidos no estoque que combinam com {nome_prato}; "
+            "complete com os itens faltantes abaixo."
+        )
+
+    termo_q = urllib.parse.quote_plus(normalizar_texto(prato_solicitado) or nome_prato)
+    slug = normalizar_texto(prato_solicitado).replace(" ", "-")[:48] or "prato-solicitado"
+    return {
+        "id": f"prato-{slug}",
+        "titulo": nome_prato,
+        "rendimento": "A definir conforme porções",
+        "tempo_preparo": "40 min",
+        "ingredientes_estoque": [ln.lstrip("• ").strip() for ln in linhas_estoque],
+        "ingredientes_estoque_lista": linhas_estoque,
+        "ingredientes_complementares_lista": complementos,
+        "ingredientes_estoque_texto": "\n".join(linhas_estoque),
+        "ingredientes_complementares": "\n".join(complementos),
+        "modo_preparo": (
+            f"1. Separe os ingredientes tradicionais da receita de {nome_prato}, aproveitando primeiro eventuais itens válidos do estoque.\n"
+            f"2. Siga a ordem de preparo da receita completa de {nome_prato} (massas/bases antes do cozimento ou forno).\n"
+            "3. Caso utilize itens da despensa, registre a saída no menu Estoque após finalizar."
+        ),
+        "dica_dora": dica,
+        "fonte_nome": f"Receiteria - Receita completa de {nome_prato}",
+        "fonte_url": f"https://www.receiteria.com.br/?s={termo_q}",
+        "origem_busca": "prato_solicitado_offline",
+        "score_ml": 82,
+        "lotes_destaque": lotes_casados,
+    }
 
 
 # ==============================================================================
@@ -796,6 +1081,97 @@ CATALOGO_FALLBACK_VERIFICADO: List[Dict[str, Any]] = [
         "dica_dora": "Lanche prático que ajuda a girar pacotes de biscoito e laticínios rapidamente.",
         "fonte_nome": "TudoGostoso - Lanches Práticos",
         "fonte_url": "https://www.tudogostoso.com.br",
+        "origem_busca": "catalogo_verificado",
+    },
+    {
+        "id": "pao-caseiro-fofinho",
+        "titulo": "Pão Caseiro Fofinho Tradicional",
+        "tipo": "lanche",
+        "rendimento": "2 pães grandes (24 fatias)",
+        "tempo_preparo": "1h 45 min",
+        "grupos_obrigatorios": [["farinha de trigo", "trigo"]],
+        "grupos_opcionais": [["leite"], ["oleo", "manteiga", "margarina"], ["acucar"]],
+        "proibidos": ["feijao", "macarrao", "sardinha", "atum", "molho"],
+        "ingredientes_lista": [
+            "1 kg de farinha de trigo",
+            "10g de fermento biológico seco",
+            "2 xícaras de leite ou água morna",
+            "1/2 xícara de óleo",
+            "2 colheres de sopa de açúcar",
+            "1 colher de sopa rasa de sal",
+            "2 ovos inteiros",
+        ],
+        "complementos_cozinha": [
+            "Farinha de trigo, fermento biológico, ovos e sal",
+        ],
+        "modo_preparo": (
+            "1. Dissolva o fermento e o açúcar no leite ou água morna e junte os ovos e o óleo.\n"
+            "2. Adicione o sal e vá incorporando a farinha de trigo aos poucos até a massa desgrudar das mãos.\n"
+            "3. Sove por cerca de 10 minutos, cubra e deixe crescer por 45 a 60 minutos até dobrar de volume.\n"
+            "4. Modele os pães, coloque em forma untada por mais 20 minutos e asse a 180°C por 35 minutos até dourar."
+        ),
+        "dica_dora": "Para um pão ainda mais macio, não aqueça demais o líquido (use apenas morno).",
+        "fonte_nome": "Receiteria - Pão Caseiro Fofinho",
+        "fonte_url": "https://www.receiteria.com.br/receita/pao-caseiro-fofinho/",
+        "origem_busca": "catalogo_verificado",
+    },
+    {
+        "id": "bolo-cenoura-caseiro",
+        "titulo": "Bolo de Cenoura Fofinho Caseiro",
+        "tipo": "doce",
+        "rendimento": "20 fatias",
+        "tempo_preparo": "50 min",
+        "grupos_obrigatorios": [["cenoura"], ["farinha de trigo", "trigo"]],
+        "grupos_opcionais": [["oleo"], ["acucar"], ["achocolatado", "chocolate"]],
+        "proibidos": ["feijao", "macarrao", "sardinha", "atum", "molho"],
+        "ingredientes_lista": [
+            "3 cenouras médias picadas",
+            "3 ovos",
+            "1/2 xícara de óleo",
+            "2 xícaras de açúcar",
+            "2 e 1/2 xícaras de farinha de trigo",
+            "1 colher de sopa de fermento químico",
+        ],
+        "complementos_cozinha": [
+            "Cenouras frescas, ovos e fermento em pó",
+        ],
+        "modo_preparo": (
+            "1. Bata no liquidificador as cenouras, os ovos, o óleo e o açúcar até ficar liso.\n"
+            "2. Transfira para uma tigela, misture a farinha de trigo peneirada e o fermento.\n"
+            "3. Asse em forma untada e enfarinhada a 180°C por cerca de 40 minutos."
+        ),
+        "dica_dora": "Se houver achocolatado ou leite no estoque, prepare uma calda simples de chocolate por cima.",
+        "fonte_nome": "TudoGostoso - Bolo de Cenoura",
+        "fonte_url": "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html",
+        "origem_busca": "catalogo_verificado",
+    },
+    {
+        "id": "panqueca-caseira-simples",
+        "titulo": "Panqueca Caseira Simples",
+        "tipo": "salgada",
+        "rendimento": "16 unidades",
+        "tempo_preparo": "30 min",
+        "grupos_obrigatorios": [["farinha de trigo", "trigo"], ["leite"]],
+        "grupos_opcionais": [["oleo"], ["molho", "extrato"], ["frango", "carne", "sardinha"]],
+        "proibidos": ["feijao", "biscoito", "achocolatado"],
+        "ingredientes_lista": [
+            "2 xícaras de leite",
+            "2 xícaras de farinha de trigo",
+            "2 ovos",
+            "2 colheres de sopa de óleo",
+            "1 pitada de sal",
+        ],
+        "complementos_cozinha": [
+            "Ovos e recheio à escolha com molho de tomate",
+        ],
+        "modo_preparo": (
+            "1. Bata no liquidificador o leite, os ovos, o óleo, o sal e a farinha de trigo até formar massa lisa.\n"
+            "2. Doure pequenas porções em frigideira antiaderente levemente untada dos dois lados.\n"
+            "3. Recheie a gosto, cubra com molho de tomate e leve ao forno por 10 minutos."
+        ),
+        "dica_dora": "A massa aceita tanto recheios salgados quanto opções doces.",
+        "fonte_nome": "Receiteria - Massa de Panqueca Simples",
+        "fonte_url": "https://www.receiteria.com.br/receita/massa-de-panqueca-simples/",
         "origem_busca": "catalogo_verificado",
     },
 ]

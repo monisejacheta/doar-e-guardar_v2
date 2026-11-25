@@ -424,3 +424,540 @@ def test_fallback_stdlib_urllib_sem_requests(monkeypatch):
     html_obtido = dora_receitas_web._requisitar_html("https://www.receiteria.com.br/teste")
     assert html_obtido is not None
     assert "Receita Gzip" in html_obtido
+
+
+def test_sinonimos_culinarios_e_busca_wp_rest_sem_cache_de_falha(monkeypatch):
+    from src.services import dora_ml, dora_receitas_web
+
+    # 1. Sinônimos culinários brasileiros + proteção contra falsos positivos
+    lote_espaguete = {"nome_produto": "Espaguete N8 Renata", "categoria": "Massas"}
+    lote_extrato = {"nome_produto": "Extrato de Tomate Elefante", "categoria": "Enlatados"}
+    lote_flocao = {"nome_produto": "Flocão de Milho Sinhá", "categoria": "Grãos e Cereais"}
+    lote_condensado = {"nome_produto": "Leite Condensado Moça", "categoria": "Laticínios"}
+    lote_mandioca = {"nome_produto": "Farinha de Mandioca", "categoria": "Grãos e Cereais"}
+
+    assert dora_ml._lote_casa_ingrediente(lote_espaguete, "500g de macarrão") is True
+    assert dora_ml._lote_casa_ingrediente(lote_extrato, "1 xícara de molho de tomate") is True
+    assert dora_ml._lote_casa_ingrediente(lote_flocao, "2 xícaras de fubá ou cuscuz") is True
+    assert dora_ml._lote_casa_ingrediente(lote_condensado, "1 xícara de leite integral") is False
+    assert dora_ml._lote_casa_ingrediente(lote_mandioca, "2 xícaras de farinha de trigo") is False
+
+    # 2. Falha temporária de rede NÃO deve ficar presa em cache por 15 min
+    limpar_cache_receitas_web()
+    estado = {"tentativa": 0}
+    html_receita_web = """
+    <html><head><script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Recipe",
+      "name": "Macarronada Caseira com Extrato de Tomate",
+      "prepTime": "PT25M",
+      "recipeYield": "6 porções",
+      "recipeIngredient": [
+        "500g de macarrão",
+        "1 lata de molho de tomate",
+        "2 dentes de alho",
+        "Sal a gosto"
+      ],
+      "recipeInstructions": [
+        {"@type": "HowToStep", "text": "Cozinhe o macarrão e envolva no molho temperado."}
+      ]
+    }
+    </script></head></html>
+    """
+
+    def fake_get_falha_depois_sucesso(url, headers=None, timeout=None):
+        resp = MagicMock()
+        if estado["tentativa"] == 0:
+            resp.status_code = 503
+            resp.text = ""
+            return resp
+        if "receiteria.com.br/wp-json/wp/v2/search" in url:
+            resp.status_code = 200
+            resp.text = json.dumps(
+                [{"url": "https://www.receiteria.com.br/receita/macarronada-extrato/"}]
+            )
+            return resp
+        if "receiteria.com.br/receita/macarronada-extrato" in url:
+            resp.status_code = 200
+            resp.text = html_receita_web
+            return resp
+        resp.status_code = 404
+        resp.text = ""
+        return resp
+
+    monkeypatch.setattr("src.services.dora_receitas_web.requests.get", fake_get_falha_depois_sucesso)
+
+    lotes_massa = [
+        {
+            "id_lote_produto": "lm-1",
+            "nome_produto": "Espaguete N8 Renata",
+            "categoria": "Massas",
+            "quantidade_atual_pacote": 10,
+            "data_validade_lote": _data_daqui_dias(5),
+            "local_descricao": "Armário A - Prateleira 1",
+        },
+        {
+            "id_lote_produto": "lm-2",
+            "nome_produto": "Extrato de Tomate Elefante",
+            "categoria": "Enlatados",
+            "quantidade_atual_pacote": 8,
+            "data_validade_lote": _data_daqui_dias(10),
+            "local_descricao": "Armário B - Prateleira 1",
+        },
+    ]
+
+    vazia = dora_receitas_web.buscar_receitas_na_internet(["macarrao com molho de tomate"], permitir_rede=True)
+    assert vazia == []
+    assert dora_receitas_web._CACHE_BUSCA_WEB == {}
+
+    estado["tentativa"] = 1
+    res = conversar_com_dora_ia(
+        mensagem="Me sugere uma receita com o que temos no estoque",
+        lotes_estoque=lotes_massa,
+        permitir_busca_web=True,
+        permitir_llm_rede=False,
+    )
+    assert res["sucesso"] is True
+    assert res["receita"]["origem_busca"] == "web_tempo_real"
+    assert res["receita"]["titulo"] == "Macarronada Caseira com Extrato de Tomate"
+    assert "Espaguete N8 Renata" in res["receita"]["ingredientes_estoque_texto"]
+
+
+def test_estagio2_receita_ia_baseada_no_estoque_quando_web_falha(monkeypatch):
+    for var in ("GEMINI_API_KEY", "OPENROUTER_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("DORA_AI_PROVIDER", "auto")
+    monkeypatch.setenv("GROQ_API_KEY", "chave-groq-teste")
+
+    def fake_groq_receita(url, headers=None, json=None, timeout=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            '{"titulo": "Cuscuz Nordestino Cremoso com Leite",'
+                            '"rendimento": "15 porções",'
+                            '"tempo_preparo": "20 min",'
+                            '"ingredientes_usados_do_estoque": ["Flocão de Milho Sinhá", "Leite Integral UHT"],'
+                            '"ingredientes_complementares": ["Sal a gosto", "Água filtrada"],'
+                            '"passos_preparo": ["Hidrate o flocão com água e sal.", "Cozinhe na cuscuzeira por 15 minutos e sirva com leite morno."],'
+                            '"dica_dora": "Aproveita o flocão e o leite disponíveis na despensa."}'
+                        )
+                    }
+                }
+            ]
+        }
+        return resp
+
+    monkeypatch.setattr("src.services.dora_llm.requests.post", fake_groq_receita)
+
+    lotes_incomuns = [
+        {
+            "id_lote_produto": "li-1",
+            "nome_produto": "Flocão de Milho Sinhá",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 12,
+            "data_validade_lote": _data_daqui_dias(3),
+            "local_descricao": "Armário A - Prateleira 2",
+        },
+        {
+            "id_lote_produto": "li-2",
+            "nome_produto": "Leite Integral UHT",
+            "categoria": "Laticínios",
+            "quantidade_atual_pacote": 10,
+            "data_validade_lote": _data_daqui_dias(6),
+            "local_descricao": "Geladeira 1 - Prateleira Central",
+        },
+    ]
+
+    res = conversar_com_dora_ia(
+        mensagem="Quero uma receita com os produtos do estoque",
+        lotes_estoque=lotes_incomuns,
+        permitir_busca_web=False,
+        permitir_llm_rede=True,
+    )
+    assert res["sucesso"] is True
+    assert res["provedor_ia"] == "groq"
+    assert res["receita"]["origem_busca"] == "ia_com_estoque"
+    assert res["receita"]["titulo"] == "Cuscuz Nordestino Cremoso com Leite"
+    assert "Flocão de Milho Sinhá" in res["receita"]["ingredientes_estoque_texto"]
+    assert res["analise_ml"]["origem_receita"] == "ia_com_estoque"
+
+
+def test_cascata_multi_ia_gratuita_failover(monkeypatch):
+    from src.services.dora_llm import listar_provedores_configurados
+
+    monkeypatch.setenv("DORA_AI_PROVIDER", "auto")
+    monkeypatch.setenv("GEMINI_API_KEY", "k-gemini")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash-lite")
+    monkeypatch.setenv("GROQ_API_KEY", "k-groq")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-openrouter")
+    monkeypatch.setenv("CEREBRAS_API_KEY", "k-cerebras")
+    monkeypatch.setenv("MISTRAL_API_KEY", "k-mistral")
+    monkeypatch.setenv("SAMBANOVA_API_KEY", "k-samba")
+    monkeypatch.setenv("HF_TOKEN", "k-hf")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "k-cf")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "acc-cf")
+
+    configurados = [p["provedor"] for p in listar_provedores_configurados()]
+    assert configurados[:8] == [
+        "gemini",
+        "groq",
+        "openrouter",
+        "cerebras",
+        "mistral",
+        "sambanova",
+        "huggingface",
+        "cloudflare",
+    ]
+
+    chamadas = []
+
+    def fake_post_failover(url, headers=None, json=None, timeout=None):
+        resp = MagicMock()
+        if "generativelanguage.googleapis.com" in url:
+            modelo_req = url.split("/models/")[1].split(":")[0]
+            chamadas.append(("gemini", modelo_req))
+            resp.status_code = 429 if "lite" not in modelo_req else 503
+            return resp
+        if "api.groq.com" in url:
+            modelo_req = (json or {}).get("model")
+            chamadas.append(("groq", modelo_req))
+            if modelo_req == "llama-3.3-70b-versatile":
+                resp.status_code = 429
+                return resp
+            resp.status_code = 200
+            resp.json.return_value = {
+                "choices": [{"message": {"content": "Resposta via Groq fallback gratuito!"}}]
+            }
+            return resp
+        resp.status_code = 500
+        return resp
+
+    monkeypatch.setattr("src.services.dora_llm.requests.post", fake_post_failover)
+
+    res = gerar_resposta_llm(
+        system_prompt="Você é a Dora",
+        mensagem_usuario="Qual o saldo do estoque?",
+        contexto_rag="Arroz: 10 pcts",
+        permitir_rede=True,
+    )
+    assert res["provedor"] == "groq"
+    assert res["modelo"] == "llama-3.1-8b-instant"
+    assert "Groq fallback gratuito" in res["texto"]
+    assert ("gemini", "gemini-2.5-flash") in chamadas
+    assert ("gemini", "gemini-2.5-flash-lite") in chamadas
+    assert ("groq", "llama-3.3-70b-versatile") in chamadas
+    assert ("groq", "llama-3.1-8b-instant") in chamadas
+
+
+def test_prato_solicitado_pao_caseiro_ignora_receitas_aleatorias_do_estoque(monkeypatch):
+    from src.services import dora_receitas_web
+
+    limpar_cache_receitas_web()
+    lotes_mistos = [
+        {
+            "id_lote_produto": "l-arroz",
+            "nome_produto": "Arroz Branco Tipo 1",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 10,
+            "data_validade_lote": _data_daqui_dias(30),
+            "local_descricao": "Armário A",
+        },
+        {
+            "id_lote_produto": "l-feijao",
+            "nome_produto": "Feijão Carioca",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 8,
+            "data_validade_lote": _data_daqui_dias(25),
+            "local_descricao": "Armário A",
+        },
+        {
+            "id_lote_produto": "l-leite",
+            "nome_produto": "Leite Integral UHT",
+            "categoria": "Laticínios",
+            "quantidade_atual_pacote": 6,
+            "data_validade_lote": _data_daqui_dias(5),
+            "local_descricao": "Geladeira 1",
+        },
+        {
+            "id_lote_produto": "l-farinha-zero",
+            "nome_produto": "Farinha de Trigo Dona Benta",
+            "categoria": "Farináceos",
+            "quantidade_atual_pacote": 0,
+            "data_validade_lote": _data_daqui_dias(20),
+            "local_descricao": "Armário B",
+        },
+        {
+            "id_lote_produto": "l-oleo-vencido",
+            "nome_produto": "Óleo de Soja Liza",
+            "categoria": "Óleos",
+            "quantidade_atual_pacote": 5,
+            "data_validade_lote": _data_daqui_dias(-1),
+            "local_descricao": "Armário B",
+        },
+        {
+            "id_lote_produto": "l-sabonete",
+            "nome_produto": "Sabonete Líquido",
+            "categoria": "Higiene e Limpeza",
+            "quantidade_atual_pacote": 4,
+            "data_validade_lote": _data_daqui_dias(2),
+            "local_descricao": "Armário C",
+        },
+    ]
+
+    clf = ClassificadorIntencaoDoraML()
+    res_clf = clf.classificar("Me sugere uma receita de pão caseiro", lotes=lotes_mistos)
+    assert res_clf["intencao"] == "receitas"
+    assert res_clf["entidades"]["prato_solicitado"] == "pao caseiro"
+
+    consultas = dora_receitas_web.montar_consultas_receitas(
+        lotes_mistos,
+        "Me sugere uma receita de pão caseiro",
+        res_clf["entidades"],
+    )
+    assert all("pao caseiro" in c for c in consultas)
+    assert not any("arroz" in c or "feijao" in c or "oleo" in c for c in consultas)
+
+    html_pao = """
+    <html><head><script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Recipe",
+      "name": "Pão Caseiro Fofinho de Liquidificador",
+      "totalTime": "PT60M",
+      "recipeYield": "2 pães",
+      "recipeIngredient": [
+        "1 kg de farinha de trigo",
+        "1 xícara de leite morno",
+        "1/2 xícara de óleo",
+        "10g de fermento biológico"
+      ],
+      "recipeInstructions": [
+        {"@type": "HowToStep", "text": "Misture o leite morno com o fermento e os demais ingredientes."},
+        {"@type": "HowToStep", "text": "Deixe crescer e asse até dourar."}
+      ]
+    }
+    </script></head></html>
+    """
+    urls_consultadas = []
+
+    def fake_get_pao(url, headers=None, timeout=None):
+        urls_consultadas.append(url)
+        resp = MagicMock()
+        if "receiteria.com.br/wp-json/wp/v2/search" in url:
+            resp.status_code = 200
+            resp.text = json.dumps([{"url": "https://www.receiteria.com.br/receita/pao-caseiro-liq/"}])
+            return resp
+        if "receiteria.com.br/receita/pao-caseiro-liq" in url:
+            resp.status_code = 200
+            resp.text = html_pao
+            return resp
+        resp.status_code = 404
+        resp.text = ""
+        return resp
+
+    monkeypatch.setattr("src.services.dora_receitas_web.requests.get", fake_get_pao)
+
+    res = conversar_com_dora_ia(
+        mensagem="Me sugere uma receita de pão caseiro",
+        lotes_estoque=lotes_mistos,
+        permitir_busca_web=True,
+        permitir_llm_rede=False,
+    )
+    assert res["sucesso"] is True
+    assert any("pao" in u.lower() for u in urls_consultadas)
+    assert "Pão Caseiro" in res["receita"]["titulo"]
+    assert res["receita"]["origem_busca"] == "web_tempo_real"
+    est_txt = res["receita"]["ingredientes_estoque_texto"]
+    assert "Leite Integral UHT" in est_txt
+    assert "Farinha de Trigo" not in est_txt  # zerada
+    assert "Óleo de Soja" not in est_txt  # vencido (-1 dia)
+    assert "Sabonete" not in est_txt
+    assert "Arroz" not in res["receita"]["titulo"]
+    assert "Feijão" not in res["receita"]["titulo"]
+
+
+def test_prato_solicitado_com_estoque_vazio_ou_so_vencidos_e_zerados(monkeypatch):
+    limpar_cache_receitas_web()
+    lotes_invalidos = [
+        {
+            "id_lote_produto": "inv-1",
+            "nome_produto": "Leite Integral UHT",
+            "categoria": "Laticínios",
+            "quantidade_atual_pacote": 0,
+            "data_validade_lote": _data_daqui_dias(10),
+            "local_descricao": "Geladeira 1",
+        },
+        {
+            "id_lote_produto": "inv-2",
+            "nome_produto": "Farinha de Trigo",
+            "categoria": "Farináceos",
+            "quantidade_atual_pacote": 4,
+            "data_validade_lote": _data_daqui_dias(-1),
+            "local_descricao": "Armário A",
+        },
+        {
+            "id_lote_produto": "inv-3",
+            "nome_produto": "Arroz Tipo 1",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 5,
+            "data_validade_lote": _data_daqui_dias(5),
+            "status_validade_lote": "vencido",
+            "local_descricao": "Armário A",
+        },
+    ]
+
+    # 1. Estoque vazio (0 itens) -> ainda retorna Pão Caseiro offline (nunca "Despensa vazia")
+    res_vazio = conversar_com_dora_ia(
+        mensagem="Quero fazer pão caseiro",
+        lotes_estoque=[],
+        permitir_busca_web=False,
+        permitir_llm_rede=False,
+    )
+    assert res_vazio["sucesso"] is True
+    assert res_vazio.get("receita") is not None
+    assert "Pão Caseiro" in res_vazio["receita"]["titulo"]
+    assert res_vazio["receita"]["ingredientes_estoque"] == []
+    assert "Despensa sem ingredientes" not in res_vazio["mensagem"]
+
+    # 2. Somente zerados/vencidos + prato fora do catálogo ("lasanha de frango") offline
+    res_lasanha = conversar_com_dora_ia(
+        mensagem="Me sugere uma receita de lasanha de frango",
+        lotes_estoque=lotes_invalidos,
+        permitir_busca_web=False,
+        permitir_llm_rede=False,
+    )
+    assert res_lasanha["sucesso"] is True
+    assert res_lasanha.get("receita") is not None
+    assert "Lasanha de Frango" in res_lasanha["receita"]["titulo"]
+    assert res_lasanha["receita"]["ingredientes_estoque"] == []
+
+    # 3. Estágio 2 Multi-IA com 0 lotes válidos -> retorna receita da IA mesmo sem lotes casados
+    for var in ("GEMINI_API_KEY", "OPENROUTER_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("DORA_AI_PROVIDER", "auto")
+    monkeypatch.setenv("GROQ_API_KEY", "chave-groq-teste")
+
+    def fake_groq_pao(url, headers=None, json=None, timeout=None):
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            '{"titulo": "Pão Caseiro Tradicional Macio",'
+                            '"rendimento": "2 pães",'
+                            '"tempo_preparo": "1h 40 min",'
+                            '"ingredientes_usados_do_estoque": [],'
+                            '"ingredientes_complementares": ["1 kg de farinha de trigo", "10g fermento biológico seco", "300 ml de leite ou água morna", "2 ovos", "3 colheres de óleo", "1 colher de açúcar", "1 colher rasa de sal"],'
+                            '"passos_preparo": ["Misture o fermento no líquido morno.", "Incorpore farinha, sove, deixe crescer e asse a 180°C."],'
+                            '"dica_dora": "Receita completa mesmo sem ingredientes disponíveis no estoque atual."}'
+                        )
+                    }
+                }
+            ]
+        }
+        return resp
+
+    monkeypatch.setattr("src.services.dora_llm.requests.post", fake_groq_pao)
+    res_ia = conversar_com_dora_ia(
+        mensagem="receita de pão caseiro",
+        lotes_estoque=lotes_invalidos,
+        permitir_busca_web=False,
+        permitir_llm_rede=True,
+    )
+    assert res_ia["sucesso"] is True
+    assert res_ia["provedor_ia"] == "groq"
+    assert res_ia["receita"]["titulo"] == "Pão Caseiro Tradicional Macio"
+    assert res_ia["receita"]["ingredientes_estoque"] == []
+    assert "farinha de trigo" in res_ia["receita"]["ingredientes_complementares"].lower()
+
+
+def test_exclusao_estrita_zerados_e_vencidos_em_receitas_abertas():
+    lotes_vencidos_ou_zerados = [
+        {
+            "id_lote_produto": "vz-1",
+            "nome_produto": "Leite Integral UHT",
+            "categoria": "Laticínios",
+            "quantidade_atual_pacote": 10,
+            "data_validade_lote": _data_daqui_dias(-1),  # vencido ontem (antes passava em >= -2)
+            "local_descricao": "Geladeira 1",
+        },
+        {
+            "id_lote_produto": "vz-2",
+            "nome_produto": "Arroz Tipo 1",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 0,  # zerado
+            "data_validade_lote": _data_daqui_dias(15),
+            "local_descricao": "Armário A",
+        },
+        {
+            "id_lote_produto": "vz-3",
+            "nome_produto": "Feijão Carioca",
+            "categoria": "Grãos e Cereais",
+            "quantidade_atual_pacote": 6,
+            "data_validade_lote": _data_daqui_dias(10),
+            "status_validade_lote": "vencido",
+            "local_descricao": "Armário A",
+        },
+    ]
+
+    res_sem_aptos = conversar_com_dora_ia(
+        mensagem="Me sugere uma receita com o que temos no estoque",
+        lotes_estoque=lotes_vencidos_ou_zerados,
+        permitir_busca_web=False,
+        permitir_llm_rede=False,
+    )
+    assert res_sem_aptos["sucesso"] is True
+    assert res_sem_aptos.get("receita") is None
+
+    lotes_com_um_valido = lotes_vencidos_ou_zerados + [
+        {
+            "id_lote_produto": "ok-1",
+            "nome_produto": "Macarrão Parafuso",
+            "categoria": "Massas",
+            "quantidade_atual_pacote": 5,
+            "data_validade_lote": _data_daqui_dias(12),
+            "local_descricao": "Armário A - Prateleira 2",
+        }
+    ]
+    res_com_valido = conversar_com_dora_ia(
+        mensagem="Me sugere uma receita com o que temos no estoque",
+        lotes_estoque=lotes_com_um_valido,
+        permitir_busca_web=False,
+        permitir_llm_rede=False,
+    )
+    assert res_com_valido["sucesso"] is True
+    assert res_com_valido["receita"] is not None
+    est_txt = res_com_valido["receita"]["ingredientes_estoque_texto"]
+    assert "Macarrão Parafuso" in est_txt
+    assert "Leite Integral" not in est_txt
+    assert "Arroz Tipo 1" not in est_txt
+    assert "Feijão Carioca" not in est_txt
+
+
+def test_classificacao_como_fazer_prato_vs_funcionalidade_app():
+    clf = ClassificadorIntencaoDoraML()
+    lotes = _lotes_exemplo()
+
+    r1 = clf.classificar("Como fazer pão caseiro?", lotes=lotes)
+    assert r1["intencao"] == "receitas"
+    assert r1["entidades"]["prato_solicitado"] == "pao caseiro"
+
+    r2 = clf.classificar("pão caseiro", lotes=lotes)
+    assert r2["intencao"] == "receitas"
+    assert r2["entidades"]["prato_solicitado"] == "pao caseiro"
+
+    r3 = clf.classificar("Como faço para descartar um item que venceu?", lotes=lotes)
+    assert r3["intencao"] == "funcionalidades_app"
+    assert r3["entidades"]["prato_solicitado"] is None
+
+    r4 = clf.classificar("Como fazer entrada de alimentos?", lotes=lotes)
+    assert r4["intencao"] == "funcionalidades_app"
+    assert r4["entidades"]["prato_solicitado"] is None

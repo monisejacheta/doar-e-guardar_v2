@@ -129,6 +129,21 @@ export function DoraMessageBubble({
                   </Text>
                 </View>
               )}
+              {(mensagem.receita.origemBusca === 'ia_com_estoque' ||
+                mensagem.receita.origemBusca === 'ia_prato_solicitado') && (
+                <View style={[estilosDora.badgeReceita, { borderColor: coresChat.tituloBloco }]}>
+                  <Feather name="cpu" size={12} color={coresChat.tituloBloco} />
+                  <Text
+                    style={{
+                      color: coresChat.tituloBloco,
+                      fontWeight: '700',
+                      fontSize: 11 * fontScale,
+                    }}
+                  >
+                    Criada com IA
+                  </Text>
+                </View>
+              )}
               <View style={[estilosDora.badgeReceita, { borderColor: coresChat.subtituloBloco }]}>
                 <Feather name="clock" size={12} color={coresChat.subtituloBloco} />
                 <Text
@@ -155,7 +170,7 @@ export function DoraMessageBubble({
               </View>
             </View>
 
-            {Boolean(mensagem.receita.ingredientesEstoque) && (
+            {Boolean(mensagem.receita.ingredientesEstoque) ? (
               <>
                 <Text
                   style={[
@@ -163,7 +178,7 @@ export function DoraMessageBubble({
                     { color: coresChat.tituloBloco, fontSize: 12 * fontScale },
                   ]}
                 >
-                  Ingredientes no Estoque
+                  Ingredientes no Estoque (Válidos)
                 </Text>
                 <DoraStructuredText
                   texto={mensagem.receita.ingredientesEstoque}
@@ -171,6 +186,15 @@ export function DoraMessageBubble({
                   coresChat={coresChat}
                 />
               </>
+            ) : (
+              <Text
+                style={[
+                  estilosDora.topicoReceita,
+                  { color: theme.subtext, fontSize: 11.5 * fontScale, fontStyle: 'italic' },
+                ]}
+              >
+                Nenhum ingrediente desta receita disponível no estoque válido (zerados e vencidos são excluídos).
+              </Text>
             )}
 
             {Boolean(mensagem.receita.ingredientesComplementares) && (
@@ -181,7 +205,9 @@ export function DoraMessageBubble({
                     { color: coresChat.tituloBloco, fontSize: 12 * fontScale },
                   ]}
                 >
-                  Complementos da Cozinha
+                  {mensagem.receita.ingredientesEstoque
+                    ? 'Complementos / Itens Faltantes'
+                    : 'Ingredientes Necessários'}
                 </Text>
                 <DoraStructuredText
                   texto={mensagem.receita.ingredientesComplementares!}
