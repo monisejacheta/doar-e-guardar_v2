@@ -68,6 +68,92 @@ function normalizarChaveComparacao(texto) {
 
 let lotesAtuaisAws = [];
 let locaisAtuais = [];
+let edicaoLocalBloqueada = false;
+
+function localPossuiProdutos(loc) {
+  if (!loc) return false;
+  if (
+    Number(loc.lotesAtivos || 0) > 0 ||
+    Number(loc.unidadesTotais || 0) > 0 ||
+    loc.possui_lotes_ativos === true
+  ) {
+    return true;
+  }
+  const idsLocSet = new Set(
+    (loc.ids_aws_vinculados || [loc.id_local_armazenamento])
+      .filter(Boolean)
+      .map((id) => String(id).toLowerCase())
+  );
+  const chaveNome = normalizarChaveComparacao(loc.nome);
+  return lotesAtuaisAws.some((l) => {
+    if (Number(l?.quantidadeAtual || 0) <= 0) return false;
+    const idLoteLoc = String(l.id_local_armazenamento || '').toLowerCase();
+    if (idLoteLoc && idsLocSet.has(idLoteLoc)) return true;
+    return Boolean(chaveNome) && normalizarChaveComparacao(l.localArmazenamento) === chaveNome;
+  });
+}
+
+function movelPossuiProdutos(nomeLocal) {
+  const chaveMovel = removerAcentosLocal(String(nomeLocal || '').trim().toLowerCase());
+  if (!chaveMovel) return false;
+  return locaisAtuais.some(
+    (l) =>
+      removerAcentosLocal(String(l.nome_local || '').trim().toLowerCase()) === chaveMovel &&
+      localPossuiProdutos(l)
+  );
+}
+
+function alternarEstiloCampoBloqueado(el, bloqueado) {
+  if (!el) return;
+  el.disabled = Boolean(bloqueado);
+  el.classList.toggle('bg-slate-100', Boolean(bloqueado));
+  el.classList.toggle('text-slate-500', Boolean(bloqueado));
+  el.classList.toggle('cursor-not-allowed', Boolean(bloqueado));
+  el.classList.toggle('opacity-75', Boolean(bloqueado));
+  el.classList.toggle('bg-slate-50', !bloqueado);
+}
+
+function aplicarBloqueioCamposModalLocal({
+  bloquearCabecalho = false,
+  bloquearIdentificacao = false,
+  bloquearSalvar = false,
+  mensagemAviso = ''
+} = {}) {
+  edicaoLocalBloqueada = Boolean(bloquearSalvar);
+  window.__edicaoLocalBloqueada = edicaoLocalBloqueada;
+
+  alternarEstiloCampoBloqueado(document.getElementById('local-tipo'), bloquearCabecalho);
+  alternarEstiloCampoBloqueado(document.getElementById('local-ambiente'), bloquearCabecalho);
+  alternarEstiloCampoBloqueado(document.getElementById('local-nome-movel'), bloquearCabecalho);
+
+  document
+    .querySelectorAll('#lista-sublocais-modal .input-sublocal-modal')
+    .forEach((el) => alternarEstiloCampoBloqueado(el, bloquearIdentificacao));
+
+  const boxAviso = document.getElementById('aviso-local-bloqueado-edicao');
+  const txtAviso = document.getElementById('texto-aviso-local-bloqueado');
+  if (boxAviso && txtAviso) {
+    if (mensagemAviso) {
+      txtAviso.textContent = mensagemAviso;
+      boxAviso.classList.remove('hidden');
+    } else {
+      txtAviso.textContent = '';
+      boxAviso.classList.add('hidden');
+    }
+  }
+
+  const btnSalvar = document.getElementById('btn-salvar-local');
+  if (btnSalvar) {
+    if (edicaoLocalBloqueada) {
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = 'Edição Bloqueada';
+      btnSalvar.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+      btnSalvar.disabled = false;
+      btnSalvar.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+  }
+}
 
 function obterUsuarioWebLocais() {
   try {
@@ -188,22 +274,32 @@ function atualizarResumoPrateleirasModal(modoEdicao = false) {
   }
 
   const btnSalvar = document.getElementById('btn-salvar-local');
-  if (btnSalvar && !btnSalvar.disabled) {
-    if (modoEdicao) {
-      btnSalvar.textContent = 'Salvar Alterações';
-    } else {
-      const total = Math.max(1, qtdPreenchidos || qtdCampos);
-      btnSalvar.textContent = total === 1 ? 'Salvar Prateleira' : `Salvar ${total} Prateleiras`;
+  if (btnSalvar) {
+    if (edicaoLocalBloqueada) {
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = 'Edição Bloqueada';
+      return;
+    }
+    if (!btnSalvar.disabled) {
+      if (modoEdicao) {
+        btnSalvar.textContent = 'Salvar Alterações';
+      } else {
+        const total = Math.max(1, qtdPreenchidos || qtdCampos);
+        btnSalvar.textContent = total === 1 ? 'Salvar Prateleira' : `Salvar ${total} Prateleiras`;
+      }
     }
   }
 }
 
-function renderizarCamposSublocaisModal(valores = [''], modoEdicao = false) {
+function renderizarCamposSublocaisModal(valores = [''], modoEdicao = false, bloquearIdentificacao = false) {
   const container = document.getElementById('lista-sublocais-modal');
   if (!container) return;
 
   const lista = Array.isArray(valores) && valores.length > 0 ? valores : [''];
   const podeRemover = !modoEdicao && lista.length > 1;
+  const classesInput = bloquearIdentificacao
+    ? 'bg-slate-100 text-slate-500 cursor-not-allowed opacity-75'
+    : 'bg-slate-50';
 
   container.innerHTML = lista
     .map((valor, idx) => {
@@ -216,10 +312,11 @@ function renderizarCamposSublocaisModal(valores = [''], modoEdicao = false) {
             <input
               type="text"
               required
+              ${bloquearIdentificacao ? 'disabled' : ''}
               value="${escaparAttr(valor)}"
               placeholder="${placeholder}"
               oninput="limparErroModalLocal(); atualizarResumoPrateleirasModal(${modoEdicao})"
-              class="input-sublocal-modal w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"
+              class="input-sublocal-modal w-full px-3.5 py-2 ${classesInput} border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"
             >
           </div>
           ${
@@ -298,7 +395,7 @@ function validarDadosPrateleiraWeb(nomeLocal, tipoLocal, sublocal, ambiente) {
   if (/corredor|\brua\b|alameda|galp[aã]o/i.test(`${nome} ${sub} ${amb}`)) {
     return {
       valido: false,
-      mensagem: 'Regra US06: cadastre apenas armários ou geladeiras (não use ruas, corredores ou galpões).'
+      mensagem: 'Informe um nome válido correspondente a um armário ou geladeira.'
     };
   }
 
@@ -544,6 +641,7 @@ function renderizarGridLocais() {
 function abrirModalNovoLocal(preenchimento = null) {
   limparErroModalLocal();
   const temPreenchimento = preenchimento && typeof preenchimento === 'object' && preenchimento.nome_local;
+  const movelComProdutos = Boolean(temPreenchimento && movelPossuiProdutos(preenchimento.nome_local));
 
   document.getElementById('titulo-modal-local').textContent = temPreenchimento
     ? `Adicionar Prateleiras em ${preenchimento.nome_local}`
@@ -560,14 +658,31 @@ function abrirModalNovoLocal(preenchimento = null) {
     ? preenchimento.ambiente || obterAmbientePadraoPorTipo(preenchimento.tipo_local)
     : 'Despensa Principal';
 
-  renderizarCamposSublocaisModal([''], false);
+  renderizarCamposSublocaisModal([''], false, false);
+  if (movelComProdutos) {
+    aplicarBloqueioCamposModalLocal({
+      bloquearCabecalho: true,
+      bloquearIdentificacao: false,
+      bloquearSalvar: false,
+      mensagemAviso:
+        'Este equipamento possui produtos armazenados. Tipo, ambiente e nome estão bloqueados; informe apenas a nova prateleira.'
+    });
+  } else {
+    aplicarBloqueioCamposModalLocal({
+      bloquearCabecalho: false,
+      bloquearIdentificacao: false,
+      bloquearSalvar: false,
+      mensagemAviso: ''
+    });
+  }
+  atualizarResumoPrateleirasModal(false);
   abrirModal('modal-local-armazenamento');
 
   setTimeout(() => {
     const alvoFoco = temPreenchimento
       ? document.querySelector('#lista-sublocais-modal .input-sublocal-modal')
       : document.getElementById('local-nome-movel');
-    if (alvoFoco) alvoFoco.focus();
+    if (alvoFoco && !alvoFoco.disabled) alvoFoco.focus();
   }, 50);
 }
 
@@ -591,14 +706,34 @@ function abrirModalEditarLocalById(idLocal) {
     return;
   }
   limparErroModalLocal();
+  const temProdutos = localPossuiProdutos(loc);
+
   document.getElementById('titulo-modal-local').textContent = `Editar ${loc.nome}`;
-  document.getElementById('subtitulo-modal-local').textContent = 'Atualize o nome, tipo, prateleira ou ambiente deste local.';
+  document.getElementById('subtitulo-modal-local').textContent = temProdutos
+    ? 'Este local possui produtos armazenados. Os dados estão bloqueados para edição.'
+    : 'Atualize o nome, tipo, prateleira ou ambiente deste local.';
   document.getElementById('local-id-edit').value = loc.id_local_armazenamento;
   document.getElementById('local-nome-movel').value = loc.nome_local;
   document.getElementById('local-tipo').value = loc.tipo_local === 'geladeira' ? 'geladeira' : 'armário';
   document.getElementById('local-ambiente').value = loc.ambiente;
 
-  renderizarCamposSublocaisModal([loc.sublocal_compartimento], true);
+  renderizarCamposSublocaisModal([loc.sublocal_compartimento], true, temProdutos);
+  if (temProdutos) {
+    aplicarBloqueioCamposModalLocal({
+      bloquearCabecalho: true,
+      bloquearIdentificacao: true,
+      bloquearSalvar: true,
+      mensagemAviso: `Este local possui ${loc.lotesAtivos} lote(s) (${loc.unidadesTotais} unidade(s)). Tipo, ambiente, nome e identificação ficam bloqueados para edição enquanto houver produtos armazenados.`
+    });
+  } else {
+    aplicarBloqueioCamposModalLocal({
+      bloquearCabecalho: false,
+      bloquearIdentificacao: false,
+      bloquearSalvar: false,
+      mensagemAviso: ''
+    });
+  }
+  atualizarResumoPrateleirasModal(true);
   abrirModal('modal-local-armazenamento');
 }
 
@@ -616,6 +751,15 @@ async function salvarLocalAws(event) {
   limparErroModalLocal();
 
   const idEdit = String(document.getElementById('local-id-edit').value || '').trim();
+  if (idEdit) {
+    const locCheck = buscarLocalPorId(idEdit);
+    if (localPossuiProdutos(locCheck)) {
+      exibirErroModalLocal(
+        'Não é possível editar tipo, ambiente, nome ou identificação enquanto houver produtos armazenados neste local.'
+      );
+      return;
+    }
+  }
   const nomeLocal = String(document.getElementById('local-nome-movel').value || '').trim();
   const tipoLocal = document.getElementById('local-tipo').value;
   const ambiente = String(document.getElementById('local-ambiente').value || '').trim();
@@ -787,7 +931,9 @@ async function salvarLocalAws(event) {
   } catch (erro) {
     exibirErroModalLocal(`Não foi possível salvar o local: ${erro.message}`);
   } finally {
-    btn.disabled = false;
+    if (!edicaoLocalBloqueada) {
+      btn.disabled = false;
+    }
     atualizarResumoPrateleirasModal(Boolean(idEdit));
   }
 }

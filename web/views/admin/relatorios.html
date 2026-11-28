@@ -95,18 +95,18 @@
         <div class="md:col-span-4">
           <label for="tipo-relatorio" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Tipo de Relatório</label>
           <select id="tipo-relatorio" onchange="renderizarRelatorioSelecionado()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-brandBlue">
-            <option value="COMPLETO" selected>0. Relatório Completo (Todas as Categorias)</option>
-            <option value="VISAO_GERAL">1. Resumo Executivo por Categoria</option>
-            <option value="INVENTARIO_FEFO">2. Estoque Atual e Validades (FEFO)</option>
-            <option value="RISCO_PERDAS">3. Risco de Vencimento (Até 30 dias)</option>
-            <option value="BALANCO_MINIMO">4. Saldo Atual vs. Estoque Mínimo</option>
-            <option value="OCUPACAO_LOCAIS">5. Ocupação por Armário e Geladeira</option>
-            <option value="MOVIMENTACOES">6. Entradas, Saídas e Ajustes</option>
-            <option value="PERDAS_DESCARTES">7. Perdas e Descartes</option>
-            <option value="CAMPANHAS_FINALIZADAS">8. Campanhas Finalizadas (Sucesso / Falha)</option>
-            <option value="LOGS_AUDITORIA">9. Histórico de Auditoria</option>
-            <option value="DOADORES">10. Doadores (Consulta e Cadastro)</option>
-            <option value="INSTITUICOES">11. Instituições Parceiras (Consulta e Cadastro)</option>
+            <option value="CAMPANHAS_FINALIZADAS">Campanhas Finalizadas (Sucesso / Falha)</option>
+            <option value="DOADORES">Doadores (Consulta e Cadastro)</option>
+            <option value="MOVIMENTACOES">Entradas, Saídas e Ajustes</option>
+            <option value="INVENTARIO_FEFO">Estoque Atual e Validades (FEFO)</option>
+            <option value="LOGS_AUDITORIA">Histórico de Auditoria</option>
+            <option value="INSTITUICOES">Instituições Parceiras (Consulta e Cadastro)</option>
+            <option value="OCUPACAO_LOCAIS">Ocupação por Armário e Geladeira</option>
+            <option value="PERDAS_DESCARTES">Perdas e Descartes</option>
+            <option value="COMPLETO" selected>Relatório Completo (Todas as Categorias)</option>
+            <option value="VISAO_GERAL">Resumo Executivo por Categoria</option>
+            <option value="RISCO_PERDAS">Risco de Vencimento (Até 30 dias)</option>
+            <option value="BALANCO_MINIMO">Saldo Atual vs. Estoque Mínimo</option>
           </select>
         </div>
 
@@ -164,23 +164,23 @@
       <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 items-stretch">
         <div class="h-full bg-pastelBlue/60 border border-pastelBlue px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
           <span id="rel-kpi-1-label" class="text-[10px] font-bold uppercase tracking-wide text-brandBlue block truncate">Indicador 1</span>
-          <span id="rel-kpi-1" class="text-lg font-extrabold text-brandBlue leading-tight mt-1 block whitespace-nowrap">--</span>
-          <span id="rel-kpi-1-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
+          <span id="rel-kpi-1" class="text-base font-extrabold text-brandBlue leading-snug mt-1 block break-words">--</span>
+          <span id="rel-kpi-1-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block leading-snug">Aguardando carregamento</span>
         </div>
         <div class="h-full bg-pastelGreen/60 border border-pastelGreen px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
           <span id="rel-kpi-2-label" class="text-[10px] font-bold uppercase tracking-wide text-emerald-900 block truncate">Indicador 2</span>
-          <span id="rel-kpi-2" class="text-lg font-extrabold text-emerald-900 leading-tight mt-1 block whitespace-nowrap">--</span>
-          <span id="rel-kpi-2-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
+          <span id="rel-kpi-2" class="text-base font-extrabold text-emerald-900 leading-snug mt-1 block break-words">--</span>
+          <span id="rel-kpi-2-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block leading-snug">Aguardando carregamento</span>
         </div>
         <div class="h-full bg-pastelYellow/70 border border-pastelYellow px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
           <span id="rel-kpi-3-label" class="text-[10px] font-bold uppercase tracking-wide text-yellow-900 block truncate">Indicador 3</span>
-          <span id="rel-kpi-3" class="text-lg font-extrabold text-yellow-900 leading-tight mt-1 block whitespace-nowrap">--</span>
-          <span id="rel-kpi-3-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
+          <span id="rel-kpi-3" class="text-base font-extrabold text-yellow-900 leading-snug mt-1 block break-words">--</span>
+          <span id="rel-kpi-3-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block leading-snug">Aguardando carregamento</span>
         </div>
         <div class="h-full bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
           <span id="rel-kpi-4-label" class="text-[10px] font-bold uppercase tracking-wide text-slate-600 block truncate">Indicador 4</span>
-          <span id="rel-kpi-4" class="text-lg font-extrabold text-brandBlue leading-tight mt-1 block whitespace-nowrap">--</span>
-          <span id="rel-kpi-4-sub" class="text-[11px] font-medium text-slate-500 mt-0.5 block truncate">Aguardando carregamento</span>
+          <span id="rel-kpi-4" class="text-base font-extrabold text-brandBlue leading-snug mt-1 block break-words">--</span>
+          <span id="rel-kpi-4-sub" class="text-[11px] font-medium text-slate-500 mt-0.5 block leading-snug">Aguardando carregamento</span>
         </div>
       </section>
 
@@ -380,7 +380,7 @@
 
   <!-- MODAL: ENVIAR MENSAGEM / RESUMO POR WHATSAPP -->
   <div id="modal-whatsapp-relatorio" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
-    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-6 relative transform scale-95 transition-transform duration-300">
+    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full max-h-[92vh] overflow-y-auto overflow-x-hidden p-6 relative transform scale-95 transition-transform duration-300">
       <button type="button" onclick="fecharModal('modal-whatsapp-relatorio')" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
         <i class="ph ph-x text-lg"></i>
       </button>
@@ -394,7 +394,7 @@
       <form onsubmit="enviarMensagemWhatsAppRelatorio(event)" class="space-y-3">
         <div>
           <label class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Contato Cadastrado</label>
-          <select id="wpp-destinatario-select" onchange="selecionarContatoWhatsApp()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"></select>
+          <select id="wpp-destinatario-select" onchange="selecionarContatoWhatsApp()" class="w-full min-w-0 max-w-full truncate px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"></select>
         </div>
         <div>
           <label class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Número WhatsApp (com DDD) *</label>
@@ -402,8 +402,8 @@
         </div>
         <div>
           <label class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Adicionar Itens do Estoque na Mensagem</label>
-          <div class="flex gap-2">
-            <select id="wpp-rel-item-select" class="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"></select>
+          <div class="flex items-center gap-2 w-full min-w-0">
+            <select id="wpp-rel-item-select" class="min-w-0 w-0 flex-1 max-w-full truncate px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue"></select>
             <button type="button" onclick="adicionarItemWhatsAppRelatorio()" class="px-3 py-1.5 rounded-xl bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs shrink-0">+ Item</button>
           </div>
           <div id="wpp-rel-itens-chips" class="flex flex-wrap gap-1 mt-1.5"></div>
@@ -427,8 +427,8 @@
   </div>
 
   <script src="../../public/js/admin.js?v=11"></script>
-  <script src="../../public/js/admin-relatorios-pdf.js?v=1"></script>
-  <script src="../../public/js/admin-relatorios.js?v=11"></script>
+  <script src="../../public/js/admin-relatorios-pdf.js?v=2"></script>
+  <script src="../../public/js/admin-relatorios.js?v=12"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       renderizarSidebarAdmin('relatorios');

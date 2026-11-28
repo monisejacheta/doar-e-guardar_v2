@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mensageria WhatsApp & LGPD | Casa da Criança</title>
+  <title>Mensageria WhatsApp | Casa da Criança</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -39,19 +39,15 @@
     <!-- Cabeçalho Compacto -->
     <header class="bg-white px-6 py-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
       <div>
-        <span class="inline-flex items-center gap-1.5 bg-pastelGreen text-emerald-900 px-2.5 py-0.5 rounded-full font-bold text-[11px] mb-1">
-          <i class="ph-fill ph-whatsapp-logo"></i>
-          AWS DynamoDB: <code>tb_doadores</code> • <code>tb_lotesProdutos</code> • Canal Exclusivo WhatsApp
-        </span>
         <h1 class="text-xl lg:text-2xl font-extrabold text-brandBlue flex items-center gap-2">
           <i class="ph-fill ph-whatsapp-logo text-2xl text-emerald-600"></i>
-          Mensageria WhatsApp &amp; Base LGPD
+          <span>Mensageria WhatsApp</span>
         </h1>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
         <button type="button" onclick="carregarBaseDoadoresLgpd()" class="inline-flex items-center justify-center gap-1.5 bg-pastelBlue/70 hover:bg-pastelBlue text-brandBlue font-bold px-4 py-2 rounded-xl transition border border-blue-200 text-xs">
-          <i id="icone-sync-doadores" class="ph-bold ph-arrows-clockwise text-base"></i> Sincronizar AWS
+          <i id="icone-sync-doadores" class="ph-bold ph-arrows-clockwise text-base"></i> Atualizar
         </button>
         <button type="button" onclick="abrirModalNovoDoador()" class="inline-flex items-center justify-center gap-1.5 bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 font-bold px-4 py-2 rounded-xl transition shadow-sm border border-emerald-200 text-xs">
           <i class="ph-bold ph-user-plus text-base text-emerald-700"></i> Novo Doador
@@ -59,7 +55,7 @@
       </div>
     </header>
 
-    <div id="feedback-mensageria" class="hidden p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between"></div>
+    <div id="feedback-mensageria" class="hidden p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between gap-3"></div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
@@ -69,22 +65,22 @@
           <div>
             <h2 class="text-base font-bold text-brandBlue flex items-center gap-1.5">
               <i class="ph-fill ph-megaphone text-lg"></i>
-              Comunicado Solidário via WhatsApp
+              <span>Comunicado Solidário via WhatsApp</span>
             </h2>
-            <p class="text-[11px] text-slate-500">Disparo exclusivamente para doadores com Opt-In ativo.</p>
+            <p class="text-[11px] text-slate-500">Envio exclusivo para doadores com consentimento ativo.</p>
           </div>
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pastelGreen text-emerald-900 font-bold text-[11px] border border-emerald-200">
             <i class="ph-fill ph-whatsapp-logo"></i> WhatsApp
           </span>
         </div>
 
-        <form onsubmit="dispararMensagemLgpd(event)" class="space-y-3.5">
+        <form onsubmit="enviarMensagemMultiplosDoadores(event)" class="space-y-3.5">
           <!-- Múltiplos Itens para Doação -->
           <div class="space-y-2">
             <label for="msg-item-critico" class="block text-[11px] font-bold text-brandBlue uppercase">Itens para Doação (adicione um ou mais)</label>
-            <div class="flex gap-2">
-              <select id="msg-item-critico" class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
-                <option value="Alimentos Não Perecíveis">Sincronizando itens com a AWS...</option>
+            <div class="flex items-center gap-2 w-full min-w-0">
+              <select id="msg-item-critico" class="min-w-0 w-0 flex-1 max-w-full truncate px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+                <option value="Alimentos Não Perecíveis">Carregando itens do estoque...</option>
               </select>
               <button type="button" onclick="adicionarItemNaMensagem()" class="px-3.5 py-2 rounded-xl bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs shrink-0 transition">
                 + Adicionar
@@ -108,9 +104,9 @@
 
           <!-- Preview com Rodapé Obrigatório LGPD -->
           <div class="p-4 rounded-2xl bg-pastelGreen/50 border border-pastelGreen space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-bold uppercase text-emerald-900">Pré-visualização WhatsApp (LGPD)</span>
-              <span id="badge-destinatarios-ativos" class="text-[11px] font-bold text-brandBlue bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">0 Opt-In</span>
+              <span id="badge-destinatarios-ativos" class="text-[11px] font-bold text-brandBlue bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">0 selecionado(s)</span>
             </div>
             <p id="preview-corpo-msg" class="text-xs font-medium text-slate-800 whitespace-pre-line leading-relaxed"></p>
             <p class="text-[10px] font-bold text-emerald-900 pt-2 border-t border-emerald-300/70">
@@ -118,39 +114,40 @@
             </p>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button type="button" onclick="abrirWhatsAppPrimeiroAtivo()" class="px-4 py-2 rounded-xl bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs inline-flex items-center gap-1.5 transition">
-              <i class="ph-fill ph-whatsapp-logo text-base text-emerald-700"></i> Abrir no WhatsApp Web
-            </button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm inline-flex items-center gap-1.5 transition">
-              <i class="ph-bold ph-paper-plane-tilt text-base"></i>
-              <span>Registrar Disparo WhatsApp (Opt-In)</span>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="submit" id="btn-enviar-mensagem-wpp" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm inline-flex items-center gap-1.5 transition">
+              <i class="ph-fill ph-whatsapp-logo text-base"></i>
+              <span>Enviar mensagem</span>
             </button>
           </div>
         </form>
-
-        <!-- Histórico de Disparos -->
-        <div class="pt-3 border-t border-slate-100 space-y-2">
-          <h3 class="text-xs font-bold text-brandBlue uppercase">Histórico Recente</h3>
-          <div id="lista-historico-mensageria" class="space-y-2 max-h-40 overflow-y-auto pr-1"></div>
-        </div>
       </section>
 
-      <!-- CRUD Completo de Doadores (tb_doadores AWS) -->
+      <!-- Lista de Doadores WhatsApp -->
       <section class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold text-brandBlue flex items-center gap-1.5">
               <i class="ph-fill ph-users-three text-lg"></i>
-              Doadores WhatsApp (<code>tb_doadores</code>)
+              <span>Doadores WhatsApp</span>
             </h2>
-            <p class="text-[11px] text-slate-500">CRUD completo na AWS com controle de Opt-In LGPD.</p>
           </div>
           <input type="text" id="busca-doador" oninput="renderizarBaseDoadores()" placeholder="Buscar doador..." class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue sm:w-44">
         </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-brandBlue select-none">
+            <input type="checkbox" id="selecionar-todos-doadores" onchange="alternarSelecionarTodosDoadores(this.checked)" class="w-4 h-4 accent-emerald-700">
+            <span>Selecionar todos ativos</span>
+          </label>
+          <div class="flex items-center gap-2">
+            <span id="contador-doadores-selecionados" class="text-[11px] font-bold text-emerald-900 bg-pastelGreen px-2.5 py-0.5 rounded-lg border border-emerald-200">0 selecionado(s)</span>
+            <button type="button" id="btn-limpar-selecao-doadores" onclick="limparSelecaoDoadores()" class="hidden text-[11px] font-bold text-slate-600 hover:text-brandBlue underline">Limpar</button>
+          </div>
+        </div>
+
         <div id="lista-doadores-lgpd" class="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
-          <p class="text-xs text-slate-500 py-4 text-center">Consultando <code>tb_doadores</code> na AWS...</p>
+          <p class="text-xs text-slate-500 py-4 text-center">Carregando doadores...</p>
         </div>
       </section>
 
@@ -158,16 +155,16 @@
 
   </main>
 
-  <!-- MODAL CRIAR / EDITAR DOADOR (tb_doadores) -->
+  <!-- MODAL CRIAR / EDITAR DOADOR -->
   <div id="modal-doador-whatsapp" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
     <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-6 relative transform scale-95 transition-transform duration-300">
-      <button type="button" onclick="fecharModal('modal-doador-whatsapp')" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+      <button type="button" onclick="fecharModal('modal-doador-whatsapp')" aria-label="Fechar modal" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
         <i class="ph ph-x text-lg"></i>
       </button>
 
       <div class="mb-4">
         <h3 id="titulo-modal-doador" class="text-xl font-bold text-brandBlue">Cadastrar Doador</h3>
-        <p class="text-slate-500 text-xs mt-0.5">Persiste em <code>tb_doadores</code> na AWS DynamoDB.</p>
+        <p class="text-slate-500 text-xs mt-0.5">Cadastre ou atualize os dados do doador para contato via WhatsApp.</p>
       </div>
 
       <form onsubmit="salvarDoadorAws(event)" class="space-y-3.5">
@@ -181,7 +178,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[11px] font-bold text-brandBlue uppercase mb-1">WhatsApp (com DDD) *</label>
-            <input type="text" id="doador-telefone" required placeholder="Ex: 5519987654321" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+            <input type="text" id="doador-telefone" required oninput="aplicarMascaraTelefoneInput(this)" placeholder="Ex: (19) 98765-4321" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
           </div>
           <div>
             <label class="block text-[11px] font-bold text-brandBlue uppercase mb-1">Tipo</label>
@@ -204,31 +201,121 @@
 
         <label class="flex items-center gap-2 p-3 rounded-xl bg-pastelGreen/40 border border-pastelGreen cursor-pointer text-xs font-bold text-emerald-900">
           <input type="checkbox" id="doador-optin" checked class="w-4 h-4 accent-emerald-700">
-          <span>Consentimento Opt-In ativo para WhatsApp (LGPD)</span>
+          <span>Consentimento ativo para WhatsApp (LGPD)</span>
         </label>
 
         <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
           <button type="button" onclick="fecharModal('modal-doador-whatsapp')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs">Cancelar</button>
           <button type="submit" id="btn-salvar-doador" class="px-5 py-2 rounded-xl bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 border border-emerald-200 font-bold text-xs shadow-sm transition">
-            Salvar na AWS
+            Salvar Doador
           </button>
         </div>
       </form>
     </div>
   </div>
 
-  <script src="../../public/js/admin.js?v=2"></script>
+  <!-- MODAL ENVIO MÚLTIPLO WHATSAPP (FALLBACK CASO POP-UPS SEJAM BLOQUEADOS) -->
+  <div id="modal-envio-multiplo-wpp" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+    <div class="bg-white rounded-3xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 relative transform scale-95 transition-transform duration-300">
+      <button type="button" onclick="fecharModal('modal-envio-multiplo-wpp')" aria-label="Fechar modal" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+        <i class="ph ph-x text-lg"></i>
+      </button>
+
+      <div class="mb-4 pr-8">
+        <h3 class="text-xl font-bold text-brandBlue flex items-center gap-2">
+          <i class="ph-fill ph-whatsapp-logo text-emerald-600 text-2xl"></i>
+          <span>Envio para Múltiplos Doadores</span>
+        </h3>
+        <p id="subtitulo-modal-multiplo-wpp" class="text-slate-500 text-xs mt-1"></p>
+      </div>
+
+      <div id="lista-envio-multiplo-wpp" class="space-y-2 max-h-64 overflow-y-auto pr-1 mb-4"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <button type="button" id="btn-copiar-msg-multiplo" onclick="copiarMensagemMultiploWpp(this)" class="px-4 py-2 rounded-xl bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs inline-flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-copy text-sm"></i>
+          <span>Copiar mensagem</span>
+        </button>
+        <button type="button" onclick="fecharModal('modal-envio-multiplo-wpp')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">
+          Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../public/js/admin.js?v=12"></script>
   <script>
     let doadoresLgpd = [];
-    let historicoDisparos = [];
     let itensSelecionadosWpp = [];
     let campanhasAtivasCache = [];
     let campanhasSelecionadasIds = new Set();
+    const doadoresSelecionadosIds = new Set();
+
+    function escaparAttr(texto) {
+      return String(texto ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function normalizarTextoBusca(texto) {
+      return String(texto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    }
+
+    function formatarTelefoneExibicao(telefone) {
+      let digitos = String(telefone || '').replace(/\D/g, '');
+      if (!digitos) return 'Sem telefone';
+      if (digitos.startsWith('55') && (digitos.length === 12 || digitos.length === 13)) {
+        digitos = digitos.slice(2);
+      }
+      if (digitos.length === 11) {
+        return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
+      }
+      if (digitos.length === 10) {
+        return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`;
+      }
+      return digitos;
+    }
+
+    function aplicarMascaraTelefoneInput(input) {
+      if (!input) return;
+      let d = String(input.value || '').replace(/\D/g, '');
+      if (d.startsWith('55') && d.length > 11) {
+        d = d.slice(2);
+      }
+      d = d.slice(0, 11);
+      if (d.length === 0) {
+        input.value = '';
+      } else if (d.length <= 2) {
+        input.value = `(${d}`;
+      } else if (d.length <= 6) {
+        input.value = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+      } else if (d.length <= 10) {
+        input.value = `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+      } else {
+        input.value = `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+      }
+    }
+
+    function montarUrlWhatsApp(telefone, mensagem) {
+      const num = String(telefone || '').replace(/\D/g, '');
+      const fone = num.startsWith('55') ? num : `55${num}`;
+      return `https://api.whatsapp.com/send?phone=${fone}&text=${encodeURIComponent(String(mensagem || '').normalize('NFC'))}`;
+    }
+
+    function buscarDoadorPorId(id) {
+      const alvo = String(id || '');
+      return doadoresLgpd.find((d) => String(d.id) === alvo) || null;
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
       renderizarSidebarAdmin('mensageria');
       await carregarBaseDoadoresLgpd();
-      carregarHistoricoDisparos();
       await Promise.all([
         carregarItensCriticosParaMensageria(),
         carregarCampanhasAtivasParaMensageria()
@@ -238,11 +325,77 @@
 
     function mostrarFeedbackMensageria(msg, sucesso = true) {
       const box = document.getElementById('feedback-mensageria');
-      box.className = `p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between ${
+      box.className = `p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between gap-3 ${
         sucesso ? 'bg-pastelGreen/70 border-emerald-300 text-emerald-900' : 'bg-red-50 border-red-200 text-red-800'
       }`;
-      box.innerHTML = `<span>${escaparHtml(msg)}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="font-bold underline text-xs">Fechar</button>`;
+      box.innerHTML = `<span class="min-w-0 flex-1 break-words">${escaparHtml(msg)}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="font-bold underline text-xs shrink-0">Fechar</button>`;
       box.classList.remove('hidden');
+    }
+
+    function obterDoadoresAtivosElegiveis() {
+      return doadoresLgpd.filter((d) => d.optIn && Boolean(d.telefone));
+    }
+
+    function obterDoadoresSelecionadosElegiveis() {
+      return doadoresLgpd.filter((d) => d.optIn && Boolean(d.telefone) && doadoresSelecionadosIds.has(d.id));
+    }
+
+    function atualizarResumoSelecaoDoadores() {
+      const elegiveis = obterDoadoresAtivosElegiveis();
+      const selecionados = obterDoadoresSelecionadosElegiveis();
+      const ativos = doadoresLgpd.filter((d) => d.optIn).length;
+
+      const checkTodos = document.getElementById('selecionar-todos-doadores');
+      if (checkTodos) {
+        checkTodos.disabled = elegiveis.length === 0;
+        checkTodos.checked = elegiveis.length > 0 && selecionados.length === elegiveis.length;
+        checkTodos.indeterminate = selecionados.length > 0 && selecionados.length < elegiveis.length;
+      }
+
+      const contador = document.getElementById('contador-doadores-selecionados');
+      if (contador) {
+        contador.textContent = selecionados.length === 1 ? '1 selecionado' : `${selecionados.length} selecionados`;
+      }
+
+      const btnLimpar = document.getElementById('btn-limpar-selecao-doadores');
+      if (btnLimpar) {
+        btnLimpar.classList.toggle('hidden', selecionados.length === 0);
+      }
+
+      const badge = document.getElementById('badge-destinatarios-ativos');
+      if (badge) {
+        badge.textContent = `${selecionados.length} selecionado(s) • ${ativos} ativo(s)`;
+      }
+    }
+
+    function alternarSelecaoDoador(id, marcado) {
+      const doador = buscarDoadorPorId(id);
+      if (!doador || !doador.optIn || !doador.telefone) {
+        doadoresSelecionadosIds.delete(String(id || ''));
+        atualizarResumoSelecaoDoadores();
+        return;
+      }
+      if (marcado) {
+        doadoresSelecionadosIds.add(doador.id);
+      } else {
+        doadoresSelecionadosIds.delete(doador.id);
+      }
+      atualizarResumoSelecaoDoadores();
+    }
+
+    function alternarSelecionarTodosDoadores(marcado) {
+      const elegiveis = obterDoadoresAtivosElegiveis();
+      if (marcado) {
+        elegiveis.forEach((d) => doadoresSelecionadosIds.add(d.id));
+      } else {
+        doadoresSelecionadosIds.clear();
+      }
+      renderizarBaseDoadores();
+    }
+
+    function limparSelecaoDoadores() {
+      doadoresSelecionadosIds.clear();
+      renderizarBaseDoadores();
     }
 
     async function carregarBaseDoadoresLgpd() {
@@ -260,66 +413,107 @@
           endereco: String(d.endereco || d.observacoes || ''),
           optIn: d.status_ativo !== false && d.opt_in_whatsapp !== false
         }));
+
+        const idsElegiveis = new Set(obterDoadoresAtivosElegiveis().map((d) => d.id));
+        Array.from(doadoresSelecionadosIds).forEach((idSel) => {
+          if (!idsElegiveis.has(idSel)) {
+            doadoresSelecionadosIds.delete(idSel);
+          }
+        });
+
         renderizarBaseDoadores();
       } catch (erro) {
-        mostrarFeedbackMensageria(`Erro ao consultar tb_doadores na AWS: ${erro.message}`, false);
+        mostrarFeedbackMensageria(`Erro ao consultar doadores: ${erro.message}`, false);
       } finally {
         if (icone) icone.classList.remove('animate-spin');
       }
     }
 
     function renderizarBaseDoadores() {
-      const termo = (document.getElementById('busca-doador').value || '').trim().toLowerCase();
-      const ativos = doadoresLgpd.filter((d) => d.optIn).length;
-      const badge = document.getElementById('badge-destinatarios-ativos');
-      if (badge) badge.textContent = `${ativos} Opt-In ativos`;
+      const termoBruto = (document.getElementById('busca-doador').value || '').trim();
+      const termoNorm = normalizarTextoBusca(termoBruto);
+      const termoDigitos = termoBruto.replace(/\D/g, '');
 
-      const filtrados = doadoresLgpd.filter((d) =>
-        !termo || d.nome.toLowerCase().includes(termo) || d.telefone.includes(termo)
-      );
+      const filtrados = doadoresLgpd.filter((d) => {
+        if (!termoBruto) return true;
+        const nomeNorm = normalizarTextoBusca(d.nome);
+        const telFmtNorm = normalizarTextoBusca(formatarTelefoneExibicao(d.telefone));
+        return (
+          nomeNorm.includes(termoNorm) ||
+          telFmtNorm.includes(termoNorm) ||
+          (termoDigitos && d.telefone.includes(termoDigitos))
+        );
+      });
 
       const container = document.getElementById('lista-doadores-lgpd');
       if (filtrados.length === 0) {
-        container.innerHTML = `<p class="text-xs text-slate-500 py-6 text-center">Nenhum doador cadastrado em <code>tb_doadores</code>.</p>`;
+        container.innerHTML = `<p class="text-xs text-slate-500 py-6 text-center">Nenhum doador cadastrado.</p>`;
+        atualizarResumoSelecaoDoadores();
         return;
       }
 
       container.innerHTML = filtrados.map((d) => {
-        const dJson = encodeURIComponent(JSON.stringify(d));
+        const idAttr = escaparAttr(d.id);
+        const telFormatado = formatarTelefoneExibicao(d.telefone);
+        const podeEnviar = Boolean(d.optIn && d.telefone);
+        const selecionado = podeEnviar && doadoresSelecionadosIds.has(d.id);
+
+        const botaoConsentimento = d.optIn
+          ? `<button type="button" data-doador-id="${idAttr}" onclick="alternarOptInDoador(this.dataset.doadorId)" class="btn-optin-ativo w-7 h-7 inline-flex items-center justify-center rounded-lg border bg-emerald-100 hover:bg-emerald-200 text-emerald-700 border-emerald-300 transition" title="Consentimento ativo (clique para desativar)" aria-label="Consentimento ativo">
+               <i class="ph-bold ph-check text-sm"></i>
+             </button>`
+          : `<button type="button" data-doador-id="${idAttr}" onclick="alternarOptInDoador(this.dataset.doadorId)" class="btn-optin-inativo w-7 h-7 inline-flex items-center justify-center rounded-lg border bg-red-100 hover:bg-red-200 text-red-700 border-red-300 transition" title="Consentimento desativado (clique para ativar)" aria-label="Consentimento desativado">
+               <i class="ph-bold ph-x text-sm"></i>
+             </button>`;
+
+        const botaoWhatsApp = podeEnviar
+          ? `<button type="button" data-doador-id="${idAttr}" onclick="enviarWhatsAppPorDoadorId(this.dataset.doadorId)" class="btn-wpp-doador w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-200 transition" title="Enviar WhatsApp" aria-label="Enviar WhatsApp">
+               <i class="ph-fill ph-whatsapp-logo text-sm"></i>
+             </button>`
+          : `<button type="button" disabled aria-disabled="true" class="btn-wpp-doador-desabilitado w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-100 text-slate-400 border border-slate-200 opacity-50 cursor-not-allowed" title="${!d.optIn ? 'Envio desabilitado (consentimento desativado)' : 'Envio desabilitado (sem telefone)'}" aria-label="Envio WhatsApp desabilitado">
+               <i class="ph-fill ph-whatsapp-logo text-sm"></i>
+             </button>`;
+
         return `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="text-xs font-bold text-brandBlue truncate">${escaparHtml(d.nome)} <span class="text-[10px] font-normal text-slate-400">(${escaparHtml(d.tipo)})</span></p>
-              <p class="text-[11px] font-medium text-slate-600 flex items-center gap-1">
-                <i class="ph-fill ph-whatsapp-logo text-emerald-600"></i>
-                ${escaparHtml(d.telefone || 'Sem telefone')}
-              </p>
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <input
+                type="checkbox"
+                data-doador-id="${idAttr}"
+                ${selecionado ? 'checked' : ''}
+                ${!podeEnviar ? 'disabled' : ''}
+                onchange="alternarSelecaoDoador(this.dataset.doadorId, this.checked)"
+                class="w-4 h-4 accent-emerald-700 shrink-0 ${!podeEnviar ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}"
+                title="${podeEnviar ? 'Selecionar para envio em grupo' : 'Doador indisponível para envio'}"
+                aria-label="Selecionar ${escaparAttr(d.nome)}"
+              >
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-brandBlue truncate">${escaparHtml(d.nome)} <span class="text-[10px] font-normal text-slate-400">(${escaparHtml(d.tipo)})</span></p>
+                <p class="text-[11px] font-medium text-slate-600 flex items-center gap-1">
+                  <i class="ph-fill ph-whatsapp-logo text-emerald-600 shrink-0"></i>
+                  <span>${escaparHtml(telFormatado)}</span>
+                </p>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="alternarOptInDoador('${escaparHtml(d.id)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
-                d.optIn ? 'bg-pastelGreen text-emerald-900 border-emerald-300' : 'bg-red-100 text-red-700 border-red-200'
-              }">
-                ${d.optIn ? 'Opt-In' : 'Opt-Out'}
-              </button>
-              ${d.optIn && d.telefone ? `
-                <button type="button" onclick="enviarWhatsAppIndividual('${escaparHtml(d.telefone)}')" class="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition" title="Enviar WhatsApp">
-                  <i class="ph-fill ph-whatsapp-logo text-sm"></i>
-                </button>
-              ` : ''}
-              <button type="button" onclick="abrirModalEditarDoador('${dJson}')" class="p-1.5 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue transition" title="Editar Doador">
+              ${botaoConsentimento}
+              ${botaoWhatsApp}
+              <button type="button" data-doador-id="${idAttr}" onclick="abrirModalEditarDoadorPorId(this.dataset.doadorId)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue transition" title="Editar Doador" aria-label="Editar Doador">
                 <i class="ph-bold ph-pencil-simple text-sm"></i>
               </button>
-              <button type="button" onclick="excluirDoadorAws('${escaparHtml(d.id)}', '${escaparHtml(d.nome)}')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition" title="Excluir Doador">
+              <button type="button" data-doador-id="${idAttr}" onclick="excluirDoadorPorId(this.dataset.doadorId)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition" title="Excluir Doador" aria-label="Excluir Doador">
                 <i class="ph-bold ph-trash text-sm"></i>
               </button>
             </div>
           </div>
         `;
       }).join('');
+
+      atualizarResumoSelecaoDoadores();
     }
 
     function abrirModalNovoDoador() {
-      document.getElementById('titulo-modal-doador').textContent = 'Cadastrar Doador WhatsApp';
+      document.getElementById('titulo-modal-doador').textContent = 'Cadastrar Doador';
       document.getElementById('doador-id-edit').value = '';
       document.getElementById('doador-nome').value = '';
       document.getElementById('doador-telefone').value = '';
@@ -330,12 +524,30 @@
       abrirModal('modal-doador-whatsapp');
     }
 
-    function abrirModalEditarDoador(dEncoded) {
-      const d = JSON.parse(decodeURIComponent(dEncoded));
+    function abrirModalEditarDoadorPorId(id) {
+      const d = buscarDoadorPorId(id);
+      if (!d) return;
       document.getElementById('titulo-modal-doador').textContent = `Editar ${d.nome}`;
       document.getElementById('doador-id-edit').value = d.id;
       document.getElementById('doador-nome').value = d.nome;
-      document.getElementById('doador-telefone').value = d.telefone;
+      document.getElementById('doador-telefone').value = d.telefone ? formatarTelefoneExibicao(d.telefone) : '';
+      document.getElementById('doador-tipo').value = d.tipo || 'PF';
+      document.getElementById('doador-documento').value = d.documento || '';
+      document.getElementById('doador-endereco').value = d.endereco || '';
+      document.getElementById('doador-optin').checked = Boolean(d.optIn);
+      abrirModal('modal-doador-whatsapp');
+    }
+
+    function abrirModalEditarDoador(dEncoded) {
+      const d = JSON.parse(decodeURIComponent(dEncoded));
+      if (d && d.id && buscarDoadorPorId(d.id)) {
+        abrirModalEditarDoadorPorId(d.id);
+        return;
+      }
+      document.getElementById('titulo-modal-doador').textContent = `Editar ${d.nome}`;
+      document.getElementById('doador-id-edit').value = d.id;
+      document.getElementById('doador-nome').value = d.nome;
+      document.getElementById('doador-telefone').value = d.telefone ? formatarTelefoneExibicao(d.telefone) : '';
       document.getElementById('doador-tipo').value = d.tipo || 'PF';
       document.getElementById('doador-documento').value = d.documento || '';
       document.getElementById('doador-endereco').value = d.endereco || '';
@@ -370,7 +582,7 @@
             status_ativo: optIn,
             opt_in_whatsapp: optIn
           });
-          mostrarFeedbackMensageria(`Doador "${nome}" atualizado em tb_doadores na AWS!`, true);
+          mostrarFeedbackMensageria(`Doador "${nome}" atualizado com sucesso!`, true);
         } else {
           await executarAcaoEstoqueAws({
             acao: 'cadastrar_doador',
@@ -384,7 +596,7 @@
             status_ativo: optIn,
             opt_in_whatsapp: optIn
           });
-          mostrarFeedbackMensageria(`Doador "${nome}" cadastrado em tb_doadores na AWS!`, true);
+          mostrarFeedbackMensageria(`Doador "${nome}" cadastrado com sucesso!`, true);
         }
         fecharModal('modal-doador-whatsapp');
         await carregarBaseDoadoresLgpd();
@@ -396,7 +608,7 @@
     }
 
     async function alternarOptInDoador(id) {
-      const doador = doadoresLgpd.find((d) => d.id === id);
+      const doador = buscarDoadorPorId(id);
       if (!doador) return;
       const novoStatus = !doador.optIn;
       try {
@@ -407,18 +619,31 @@
           opt_in_whatsapp: novoStatus
         });
         doador.optIn = novoStatus;
+        if (!novoStatus) {
+          doadoresSelecionadosIds.delete(doador.id);
+        }
         renderizarBaseDoadores();
-        mostrarFeedbackMensageria(`Consentimento WhatsApp de "${doador.nome}" atualizado na AWS para ${novoStatus ? 'Opt-In' : 'Opt-Out'}.`, true);
+        mostrarFeedbackMensageria(
+          `Consentimento de "${doador.nome}" atualizado para ${novoStatus ? 'ativo' : 'desativado'}.`,
+          true
+        );
       } catch (erro) {
-        mostrarFeedbackMensageria(`Erro ao atualizar Opt-In: ${erro.message}`, false);
+        mostrarFeedbackMensageria(`Erro ao atualizar consentimento: ${erro.message}`, false);
       }
     }
 
+    async function excluirDoadorPorId(id) {
+      const doador = buscarDoadorPorId(id);
+      if (!doador) return;
+      await excluirDoadorAws(doador.id, doador.nome);
+    }
+
     async function excluirDoadorAws(id, nome) {
-      if (!confirm(`Deseja excluir o doador "${nome}" de tb_doadores na AWS?`)) return;
+      if (!confirm(`Deseja excluir o doador "${nome}"?`)) return;
       try {
         await executarAcaoEstoqueAws({ acao: 'excluir_doador', id_doador: id });
-        mostrarFeedbackMensageria(`Doador "${nome}" removido de tb_doadores na AWS.`, true);
+        doadoresSelecionadosIds.delete(String(id || ''));
+        mostrarFeedbackMensageria(`Doador "${nome}" removido com sucesso.`, true);
         await carregarBaseDoadoresLgpd();
       } catch (erro) {
         mostrarFeedbackMensageria(`Erro ao excluir doador: ${erro.message}`, false);
@@ -440,16 +665,16 @@
         select.innerHTML = criticos.map((p) => {
           const deficit = Math.max(1, p.estoqueMinimo - p.quantidadeTotal);
           const texto = p.quantidadeTotal < p.estoqueMinimo
-            ? `${p.nomeProduto} (Faltam ${deficit} un.)`
+            ? `${p.nomeProduto} (Faltam ${deficit} unidades)`
             : `${p.nomeProduto}`;
-          return `<option value="${escaparHtml(texto)}">${escaparHtml(p.nomeProduto)} — Saldo: ${p.quantidadeTotal}/${p.estoqueMinimo}</option>`;
+          return `<option value="${escaparAttr(texto)}">${escaparHtml(p.nomeProduto)} — Saldo: ${p.quantidadeTotal}/${p.estoqueMinimo}</option>`;
         }).join('');
 
         if (itensSelecionadosWpp.length === 0 && criticos[0]) {
           const def = Math.max(1, criticos[0].estoqueMinimo - criticos[0].quantidadeTotal);
           itensSelecionadosWpp.push(
             criticos[0].quantidadeTotal < criticos[0].estoqueMinimo
-              ? `${criticos[0].nomeProduto} (Faltam ${def} un.)`
+              ? `${criticos[0].nomeProduto} (Faltam ${def} unidades)`
               : criticos[0].nomeProduto
           );
           renderizarChipsItensSelecionados();
@@ -486,7 +711,7 @@
       container.innerHTML = itensSelecionadosWpp.map((item, idx) => `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pastelBlue text-brandBlue font-bold text-[11px]">
           <span>${escaparHtml(item)}</span>
-          <button type="button" onclick="removerItemDaMensagem(${idx})" class="hover:text-red-600" title="Remover item">
+          <button type="button" onclick="removerItemDaMensagem(${idx})" class="hover:text-red-600" title="Remover item" aria-label="Remover item">
             <i class="ph-bold ph-x text-xs"></i>
           </button>
         </span>
@@ -505,10 +730,10 @@
         container.innerHTML = campanhasAtivasCache.map((c) => `
           <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-pastelBlue/30 transition text-[11px]">
             <div class="flex items-center gap-2 min-w-0 flex-1">
-              <input type="checkbox" onchange="alternarCampanhaWpp('${escaparHtml(c.idCampanha)}', this.checked)" class="w-3.5 h-3.5 accent-brandBlue shrink-0">
+              <input type="checkbox" data-campanha-id="${escaparAttr(c.idCampanha)}" onchange="alternarCampanhaWpp(this.dataset.campanhaId, this.checked)" class="w-3.5 h-3.5 accent-brandBlue shrink-0">
               <span class="font-bold text-brandBlue truncate">${escaparHtml(c.titulo)}</span>
             </div>
-            <span class="text-[10px] font-semibold text-slate-500 shrink-0">${c.arrecadadoUnidades}/${c.metaUnidades} un.</span>
+            <span class="text-[10px] font-semibold text-slate-500 shrink-0">${c.arrecadadoUnidades}/${c.metaUnidades} unidades</span>
           </label>
         `).join('');
       } catch {
@@ -530,46 +755,21 @@
       const partes = [base.trim()];
 
       if (itensSelecionadosWpp.length > 0) {
-        partes.push('\n📦 *Itens prioritários:*\n' + itensSelecionadosWpp.map((i) => `• ${i}`).join('\n'));
+        partes.push('\n*Itens prioritários:*\n' + itensSelecionadosWpp.map((i) => `- ${i}`).join('\n'));
       }
 
       const campsMarcadas = campanhasAtivasCache.filter((c) => campanhasSelecionadasIds.has(c.idCampanha));
       if (campsMarcadas.length > 0) {
         partes.push(
-          '\n📢 *Campanhas ativas:*\n' +
-          campsMarcadas.map((c) => `• *${c.titulo}* — Item: ${c.itemFoco} (Meta: ${c.metaUnidades} un., até ${formatarDataBr(c.dataLimite)})`).join('\n')
+          '\n*Campanhas ativas:*\n' +
+          campsMarcadas
+            .map((c) => `- *${c.titulo}* - Item: ${c.itemFoco} (Meta: ${c.metaUnidades} unidades, até ${formatarDataBr(c.dataLimite)})`)
+            .join('\n')
         );
       }
 
-      partes.push('\n📍 Ponto de Entrega: Rua XV de Novembro, 1000 - Centro, Itapira - SP (Seg a Sex, 07h30 às 17h00).');
+      partes.push('\nPonto de Entrega: Rua XV de Novembro, 1000 - Centro, Itapira - SP (Segunda a Sexta, 07h30 às 17h00).');
       document.getElementById('preview-corpo-msg').textContent = partes.join('\n');
-    }
-
-    function carregarHistoricoDisparos() {
-      try {
-        const raw = localStorage.getItem(CHAVE_HISTORICO_MENSAGERIA);
-        historicoDisparos = raw ? JSON.parse(raw) : [];
-      } catch {
-        historicoDisparos = [];
-      }
-      renderizarHistoricoDisparos();
-    }
-
-    function renderizarHistoricoDisparos() {
-      const container = document.getElementById('lista-historico-mensageria');
-      if (historicoDisparos.length === 0) {
-        container.innerHTML = `<p class="text-[11px] text-slate-500">Nenhum disparo registrado nesta sessão.</p>`;
-        return;
-      }
-      container.innerHTML = historicoDisparos.slice(0, 5).map((h) => `
-        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
-          <div class="flex items-center justify-between font-bold text-brandBlue">
-            <span>${escaparHtml(h.produto)}</span>
-            <span class="text-[10px] text-emerald-900 bg-pastelGreen px-2 py-0.5 rounded">${h.destinatarios} WhatsApp(s)</span>
-          </div>
-          <p class="text-[10px] text-slate-500 mt-0.5">WhatsApp (Opt-In) • ${h.dataHora}</p>
-        </div>
-      `).join('');
     }
 
     function montarTextoCompletoWhatsApp() {
@@ -578,48 +778,133 @@
     }
 
     function enviarWhatsAppIndividual(telefone) {
-      const num = String(telefone).replace(/\D/g, '');
-      const fone = num.startsWith('55') ? num : `55${num}`;
-      const url = `https://wa.me/${fone}?text=${encodeURIComponent(montarTextoCompletoWhatsApp())}`;
+      const num = String(telefone || '').replace(/\D/g, '');
+      if (!num) return;
+      const url = montarUrlWhatsApp(num, montarTextoCompletoWhatsApp());
       window.open(url, '_blank', 'noopener,noreferrer');
     }
 
-    function abrirWhatsAppPrimeiroAtivo() {
-      const primeiro = doadoresLgpd.find((d) => d.optIn && d.telefone);
-      if (!primeiro) {
-        alert('Nenhum doador com Opt-In ativo e telefone WhatsApp cadastrado.');
-        return;
-      }
-      enviarWhatsAppIndividual(primeiro.telefone);
+    function enviarWhatsAppPorDoadorId(id) {
+      const doador = buscarDoadorPorId(id);
+      if (!doador || !doador.optIn || !doador.telefone) return;
+      enviarWhatsAppIndividual(doador.telefone);
     }
 
-    function dispararMensagemLgpd(event) {
+    function marcarDestinatarioEnviado(linkEl) {
+      if (!linkEl) return;
+      const linha = linkEl.closest('.item-destinatario-multiplo');
+      const statusBadge = linha?.querySelector('.status-envio-multiplo');
+      if (statusBadge) {
+        statusBadge.textContent = 'Aberto';
+        statusBadge.className = 'status-envio-multiplo text-[10px] font-bold px-2 py-0.5 rounded-md bg-pastelGreen text-emerald-900 border border-emerald-200';
+      }
+      linkEl.classList.remove('bg-emerald-700', 'hover:bg-emerald-800', 'text-white');
+      linkEl.classList.add('bg-slate-200', 'text-slate-700');
+    }
+
+    async function copiarMensagemMultiploWpp(btn) {
+      const texto = montarTextoCompletoWhatsApp();
+      try {
+        await navigator.clipboard.writeText(texto);
+        if (btn) {
+          const original = btn.innerHTML;
+          btn.innerHTML = '<i class="ph-bold ph-check text-sm"></i><span>Mensagem copiada!</span>';
+          setTimeout(() => {
+            btn.innerHTML = original;
+          }, 2000);
+        }
+      } catch {
+        mostrarFeedbackMensageria('Não foi possível copiar automaticamente. Copie o texto pela caixa de pré-visualização.', false);
+      }
+    }
+
+    function abrirModalEnvioMultiplo(destinatarios, textoMensagem) {
+      const subtitulo = document.getElementById('subtitulo-modal-multiplo-wpp');
+      const lista = document.getElementById('lista-envio-multiplo-wpp');
+      const abertosCount = destinatarios.filter((item) => item.aberto).length;
+
+      if (subtitulo) {
+        subtitulo.textContent =
+          `O navegador bloqueou parte das janelas simultâneas (${abertosCount} de ${destinatarios.length} abertas). Clique em cada botão abaixo para abrir os contatos restantes no WhatsApp.`;
+      }
+
+      if (lista) {
+        lista.innerHTML = destinatarios.map((item) => {
+          const url = montarUrlWhatsApp(item.doador.telefone, textoMensagem);
+          return `
+            <div class="item-destinatario-multiplo p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-brandBlue truncate">${escaparHtml(item.doador.nome)}</p>
+                <p class="text-[11px] text-slate-600">${escaparHtml(formatarTelefoneExibicao(item.doador.telefone))}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="status-envio-multiplo text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                  item.aberto
+                    ? 'bg-pastelGreen text-emerald-900 border border-emerald-200'
+                    : 'bg-pastelYellow text-yellow-900 border border-amber-200'
+                }">
+                  ${item.aberto ? 'Aberto' : 'Clique para enviar'}
+                </span>
+                <a href="${escaparAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="marcarDestinatarioEnviado(this)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition ${
+                  item.aberto
+                    ? 'bg-slate-200 text-slate-700'
+                    : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                }">
+                  <i class="ph-fill ph-whatsapp-logo text-sm"></i>
+                  <span>Abrir WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      abrirModal('modal-envio-multiplo-wpp');
+    }
+
+    function enviarMensagemMultiplosDoadores(event) {
       event.preventDefault();
-      const ativos = doadoresLgpd.filter((d) => d.optIn);
-      if (ativos.length === 0) {
-        alert('Nenhum doador com Opt-In ativo no momento. Disparo bloqueado pela LGPD.');
+      const textoPersonalizado = (document.getElementById('msg-texto-personalizado').value || '').trim();
+      if (!textoPersonalizado) {
+        mostrarFeedbackMensageria('Informe o texto da mensagem antes de enviar.', false);
         return;
       }
 
-      const resumoItens = itensSelecionadosWpp.length > 0
-        ? itensSelecionadosWpp.join(', ')
-        : (campanhasSelecionadasIds.size > 0 ? `${campanhasSelecionadasIds.size} campanha(s) ativa(s)` : 'Comunicado Geral');
-      const novoRegistro = {
-        id: `MSG-${Date.now()}`,
-        produto: resumoItens,
-        canal: 'WhatsApp (Opt-In)',
-        destinatarios: ativos.length,
-        dataHora: new Date().toLocaleString('pt-BR')
-      };
+      const selecionados = obterDoadoresSelecionadosElegiveis();
+      if (selecionados.length === 0) {
+        mostrarFeedbackMensageria('Selecione um ou mais doadores ativos na lista ao lado para enviar a mensagem.', false);
+        return;
+      }
 
-      historicoDisparos.unshift(novoRegistro);
-      localStorage.setItem(CHAVE_HISTORICO_MENSAGERIA, JSON.stringify(historicoDisparos));
-      renderizarHistoricoDisparos();
+      const textoCompleto = montarTextoCompletoWhatsApp();
 
-      mostrarFeedbackMensageria(
-        `Comunicado WhatsApp preparado para ${ativos.length} doador(es) Opt-In (${doadoresLgpd.length - ativos.length} Opt-Out bloqueados pela LGPD).`,
-        true
-      );
+      if (selecionados.length === 1) {
+        const unico = selecionados[0];
+        const url = montarUrlWhatsApp(unico.telefone, textoCompleto);
+        const win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (!win) {
+          abrirModalEnvioMultiplo([{ doador: unico, aberto: false }], textoCompleto);
+          return;
+        }
+        mostrarFeedbackMensageria(`Mensagem aberta no WhatsApp para ${unico.nome}.`, true);
+        return;
+      }
+
+      const resultados = selecionados.map((doador) => {
+        const url = montarUrlWhatsApp(doador.telefone, textoCompleto);
+        const win = window.open(url, '_blank', 'noopener,noreferrer');
+        return { doador, aberto: Boolean(win) };
+      });
+
+      const bloqueados = resultados.filter((r) => !r.aberto);
+      if (bloqueados.length === 0) {
+        mostrarFeedbackMensageria(
+          `Mensagem aberta simultaneamente no WhatsApp para ${selecionados.length} doadores.`,
+          true
+        );
+      } else {
+        abrirModalEnvioMultiplo(resultados, textoCompleto);
+      }
     }
   </script>
 </body>

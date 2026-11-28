@@ -41,7 +41,7 @@
       <div class="min-w-0 flex-1">
         <span class="inline-flex items-center gap-1.5 bg-pastelBlue text-brandBlue px-2 py-0.5 rounded-full font-bold text-[10px] mb-0.5">
           <i class="ph-fill ph-shield-check"></i>
-          <span>Conta, WhatsApp e Acessibilidade</span>
+          <span>Conta e WhatsApp</span>
         </span>
         <h1 class="text-lg lg:text-xl font-extrabold text-brandBlue flex items-center gap-2">
           <i class="ph ph-user-gear text-xl shrink-0"></i>
@@ -90,58 +90,10 @@
       </div>
     </form>
 
-    <!-- Seção de Acessibilidade -->
-    <section class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-        <h2 class="text-sm font-bold text-brandBlue flex items-center gap-1.5">
-          <i class="ph-fill ph-sliders text-base text-blue-500"></i> Acessibilidade Visual
-        </h2>
-        <button type="button" onclick="restaurarAcessibilidadePadrao()" class="text-[11px] font-bold text-slate-600 hover:text-brandBlue underline">
-          Restaurar padrão
-        </button>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <!-- Modo Noturno / Dark Mode -->
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-xs font-bold text-brandBlue">Modo Noturno (Dark Mode)</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">Escurece o fundo para reduzir o cansaço visual.</p>
-            </div>
-            <span id="status-alto-contraste" class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-slate-200 text-slate-700 shrink-0">Desativado</span>
-          </div>
-          <button type="button" onclick="alternarAltoContrastePagina()" class="w-full py-2 px-3 rounded-xl bg-white border border-slate-200 hover:border-brandBlue text-brandBlue font-bold text-xs inline-flex items-center justify-center gap-1.5 transition">
-            <i class="ph-bold ph-moon text-sm"></i>
-            <span>Alternar Modo Noturno</span>
-          </button>
-        </div>
-
-        <!-- Tamanho da Fonte -->
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-3">
-          <div>
-            <h3 class="text-xs font-bold text-brandBlue">Tamanho do Texto</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Escolha o tamanho de fonte mais confortável para você.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="btn-fonte-normal" onclick="definirTamanhoFontePagina('normal')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition">
-              Normal
-            </button>
-            <button type="button" id="btn-fonte-large" onclick="definirTamanhoFontePagina('large')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition">
-              Grande
-            </button>
-            <button type="button" id="btn-fonte-extra" onclick="definirTamanhoFontePagina('extra')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition">
-              Extra
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
   </main>
 
-  <script src="../../public/js/sidebar-doador.js?v=1"></script>
-  <script src="../../public/js/donor-configuracoes.js?v=1"></script>
+  <script src="../../public/js/sidebar-doador.js?v=2"></script>
+  <script src="../../public/js/donor-configuracoes.js?v=2"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";

@@ -85,6 +85,16 @@ html.high-contrast textarea {
   color: #f8fafc !important;
 }
 
+html.high-contrast input:disabled,
+html.high-contrast select:disabled,
+html.high-contrast textarea:disabled {
+  background-color: #1e293b !important;
+  color: #94a3b8 !important;
+  border-color: #334155 !important;
+  opacity: 0.75 !important;
+  cursor: not-allowed !important;
+}
+
 html.high-contrast input::placeholder,
 html.high-contrast textarea::placeholder {
   color: #64748b !important;
@@ -108,33 +118,153 @@ html.high-contrast aside nav a[class*="bg-white"] {
 html.high-contrast button[class*="bg-white"],
 html.high-contrast a[class*="bg-white"],
 html.high-contrast button[class*="bg-slate-100"],
-html.high-contrast a[class*="bg-slate-100"] {
+html.high-contrast a[class*="bg-slate-100"],
+html.high-contrast button[class*="bg-slate-200"],
+html.high-contrast a[class*="bg-slate-200"] {
   background-color: #334155 !important;
+  border-color: #64748b !important;
   color: #f1f5f9 !important;
 }
 
 html.high-contrast button[class*="bg-brandBlue"],
 html.high-contrast a[class*="bg-brandBlue"] {
   background-color: #2563eb !important;
+  border-color: #60a5fa !important;
   color: #ffffff !important;
 }
 
 html.high-contrast button[class*="bg-pastelBlue"],
 html.high-contrast a[class*="bg-pastelBlue"] {
-  background-color: #1d4ed8 !important;
+  background-color: #1e40af !important;
+  border-color: #60a5fa !important;
   color: #eff6ff !important;
 }
 
 html.high-contrast button[class*="bg-pastelGreen"],
 html.high-contrast a[class*="bg-pastelGreen"] {
   background-color: #065f46 !important;
+  border-color: #34d399 !important;
   color: #ecfdf5 !important;
+}
+
+html.high-contrast button[class*="bg-emerald-"],
+html.high-contrast a[class*="bg-emerald-"] {
+  background-color: #047857 !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+
+html.high-contrast button[class*="bg-emerald-"]:hover,
+html.high-contrast a[class*="bg-emerald-"]:hover {
+  background-color: #059669 !important;
+}
+
+html.high-contrast button[class*="bg-pastelYellow"],
+html.high-contrast a[class*="bg-pastelYellow"],
+html.high-contrast button[class*="bg-amber-"],
+html.high-contrast a[class*="bg-amber-"] {
+  background-color: #78350f !important;
+  border-color: #fbbf24 !important;
+  color: #fef3c7 !important;
 }
 
 html.high-contrast button[class*="bg-red-"],
 html.high-contrast a[class*="bg-red-"] {
-  background-color: #7f1d1d !important;
+  background-color: #991b1b !important;
+  border-color: #f87171 !important;
   color: #fee2e2 !important;
+}
+
+html.high-contrast button.btn-optin-ativo {
+  background-color: #065f46 !important;
+  border-color: #34d399 !important;
+  color: #6ee7b7 !important;
+}
+
+html.high-contrast button.btn-optin-inativo {
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+  color: #fca5a5 !important;
+}
+
+html.high-contrast button:disabled,
+html.high-contrast button[disabled] {
+  background-color: #1e293b !important;
+  border-color: #475569 !important;
+  color: #64748b !important;
+  opacity: 0.65 !important;
+  cursor: not-allowed !important;
+}
+
+/* Flags, badges e chips em alto contraste */
+html.high-contrast span[class*="bg-pastelGreen"],
+html.high-contrast span[class*="bg-emerald-"],
+html.high-contrast div[class*="bg-emerald-100"],
+html.high-contrast label[class*="bg-pastelGreen"] {
+  background-color: #064e3b !important;
+  border-color: #10b981 !important;
+  color: #d1fae5 !important;
+}
+
+html.high-contrast span.bg-emerald-500 {
+  background-color: #34d399 !important;
+  border-color: transparent !important;
+}
+
+html.high-contrast span[class*="bg-pastelBlue"],
+html.high-contrast span[class*="bg-blue-100"],
+html.high-contrast div[class*="bg-blue-100"] {
+  background-color: #1e3a8a !important;
+  border-color: #60a5fa !important;
+  color: #dbeafe !important;
+}
+
+html.high-contrast span[class*="bg-indigo-"],
+html.high-contrast div[class*="bg-indigo-100"] {
+  background-color: #312e81 !important;
+  border-color: #818cf8 !important;
+  color: #e0e7ff !important;
+}
+
+html.high-contrast span[class*="bg-pastelYellow"],
+html.high-contrast span[class*="bg-amber-"],
+html.high-contrast span[class*="bg-yellow-"] {
+  background-color: #78350f !important;
+  border-color: #f59e0b !important;
+  color: #fef3c7 !important;
+}
+
+html.high-contrast span[class*="bg-red-"],
+html.high-contrast div[class*="bg-red-100"] {
+  background-color: #7f1d1d !important;
+  border-color: #f87171 !important;
+  color: #fee2e2 !important;
+}
+
+html.high-contrast span[class*="bg-white"],
+html.high-contrast span[class*="bg-slate-100"],
+html.high-contrast span[class*="bg-slate-200"] {
+  background-color: #334155 !important;
+  border-color: #64748b !important;
+  color: #f8fafc !important;
+}
+
+html.high-contrast button span,
+html.high-contrast button i,
+html.high-contrast a[class*="bg-"] span,
+html.high-contrast a[class*="bg-"] i,
+html.high-contrast span[class*="bg-"] span,
+html.high-contrast span[class*="bg-"] i,
+html.high-contrast div[class*="bg-emerald-100"] span,
+html.high-contrast div[class*="bg-emerald-100"] i,
+html.high-contrast div[class*="bg-blue-100"] span,
+html.high-contrast div[class*="bg-blue-100"] i,
+html.high-contrast div[class*="bg-indigo-100"] span,
+html.high-contrast div[class*="bg-indigo-100"] i,
+html.high-contrast div[class*="bg-red-100"] span,
+html.high-contrast div[class*="bg-red-100"] i,
+html.high-contrast label[class*="bg-pastelGreen"] span {
+  color: inherit !important;
 }
 
 html.high-contrast ::-webkit-scrollbar-track { background: #0f172a; }

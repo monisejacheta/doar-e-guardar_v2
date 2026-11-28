@@ -481,10 +481,12 @@ function abrirModalBaixa(loteEncoded) {
   if (lote.diasRestantes < 0) {
     const optPerda = Array.from(selMotivo.options).find((o) => o.value.toLowerCase().includes('perda'));
     if (optPerda) selMotivo.value = optPerda.value;
-    document.getElementById('baixa-justificativa').value = 'Descarte de lote vencido';
   } else {
     selMotivo.selectedIndex = 0;
-    document.getElementById('baixa-justificativa').value = 'Uso na cozinha da instituição';
+  }
+  const inputJustificativa = document.getElementById('baixa-justificativa');
+  if (inputJustificativa) {
+    inputJustificativa.value = '';
   }
   document.getElementById('baixa-confirmacao-perda').value = '';
   alternarTravaPerdaBaixa();
@@ -494,10 +496,19 @@ function abrirModalBaixa(loteEncoded) {
 function alternarTravaPerdaBaixa() {
   const motivo = (document.getElementById('baixa-motivo').value || '').toLowerCase();
   const bloco = document.getElementById('bloco-trava-perda');
-  if (motivo.includes('perda') || motivo.includes('descarte')) {
+  const inputJustificativa = document.getElementById('baixa-justificativa');
+  const ehPerda = motivo.includes('perda') || motivo.includes('descarte');
+
+  if (ehPerda) {
     bloco.classList.remove('hidden');
   } else {
     bloco.classList.add('hidden');
+  }
+
+  if (inputJustificativa) {
+    inputJustificativa.placeholder = ehPerda
+      ? 'Ex: Descarte de lote vencido'
+      : 'Ex: Uso na cozinha da instituição';
   }
 }
 
@@ -506,8 +517,15 @@ async function submeterBaixaLoteAws(event) {
   const idLote = document.getElementById('baixa-id-lote').value;
   const motivoSaida = document.getElementById('baixa-motivo').value;
   const quantidade = Number(document.getElementById('baixa-quantidade').value);
-  const justificativa = document.getElementById('baixa-justificativa').value.trim();
+  const inputJustificativa = document.getElementById('baixa-justificativa');
+  const justificativa = (inputJustificativa?.value || '').trim();
   const palavraConfirmacao = document.getElementById('baixa-confirmacao-perda').value.trim();
+
+  if (!justificativa) {
+    alert('Informe a observação ou justificativa da baixa.');
+    if (inputJustificativa) inputJustificativa.focus();
+    return;
+  }
 
   const ehDescarte = motivoSaida.toLowerCase().includes('perda') || motivoSaida.toLowerCase().includes('descarte');
   if (ehDescarte && palavraConfirmacao !== 'PERDA') {

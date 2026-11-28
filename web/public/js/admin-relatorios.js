@@ -506,10 +506,26 @@ function construirSecaoVisaoGeral(ctx) {
     resumoInline: `${resumoCats.length} categorias • ${formatarNumero(totalUnidades)} un. • ${lotesFiltrados.length} lotes`,
     totalRegistros: resumoCats.length,
     kpis: [
-      { label: 'Total em Estoque', valor: `${formatarNumero(totalUnidades)} un.`, subtitulo: `${lotesFiltrados.length} lotes ativos` },
-      { label: 'Categorias Cobertas', valor: `${categoriasComEstoque} / ${resumoCats.length}`, subtitulo: `${totalProdutosUnicos} produtos distintos` },
-      { label: 'Estoque Baixo', valor: `${criticos.length} itens`, subtitulo: 'Abaixo do mínimo definido' },
-      { label: 'Atenção à Validade', valor: `${vencendo} lotes`, subtitulo: `${vencVencido} vencido(s) • ${vencAtencao} até 30d` }
+      {
+        label: 'Total em Estoque',
+        valor: `${formatarNumero(totalUnidades)} ${totalUnidades === 1 ? 'unidade' : 'unidades'}`,
+        subtitulo: `${lotesFiltrados.length} ${lotesFiltrados.length === 1 ? 'lote ativo' : 'lotes ativos'}`
+      },
+      {
+        label: 'Categorias Cobertas',
+        valor: `${categoriasComEstoque} / ${resumoCats.length}`,
+        subtitulo: `${totalProdutosUnicos} ${totalProdutosUnicos === 1 ? 'produto distinto' : 'produtos distintos'}`
+      },
+      {
+        label: 'Estoque Baixo',
+        valor: `${criticos.length} ${criticos.length === 1 ? 'item' : 'itens'}`,
+        subtitulo: 'Abaixo do mínimo definido'
+      },
+      {
+        label: 'Atenção à Validade',
+        valor: `${vencendo} ${vencendo === 1 ? 'lote' : 'lotes'}`,
+        subtitulo: `${vencVencido} vencido(s) • ${vencAtencao} em até 30 dias`
+      }
     ],
     graficoPrincipal: {
       titulo: 'Volume em Estoque por Categoria',
@@ -524,7 +540,7 @@ function construirSecaoVisaoGeral(ctx) {
       subtitulo: 'Proporção de lotes regulares, atenção e vencidos',
       badge: 'Validades',
       unidadeCentro: 'lotes',
-      labels: ['Normal (> 30d)', 'Vencendo (<= 30d)', 'Vencidos'],
+      labels: ['Validade maior que 30 dias', 'Validade em até 30 dias', 'Lotes vencidos'],
       valores: [vencOk, vencAtencao, vencVencido],
       cores: ['#10B981', '#F59E0B', '#DC2626'],
       vazio: lotesFiltrados.length === 0
@@ -606,10 +622,10 @@ function construirSecaoInventarioFefo(ctx, somenteRisco) {
     resumoInline: `${lista.length} lotes • ${formatarNumero(somaUnidades)} un. • ${vencidosCount} vencidos`,
     totalRegistros: lista.length,
     kpis: [
-      { label: 'Lotes Listados', valor: `${lista.length} lotes`, subtitulo: somenteRisco ? 'Até 30 dias ou vencidos' : 'Ordenados por FEFO' },
-      { label: 'Volume Total', valor: `${formatarNumero(somaUnidades)} un.`, subtitulo: 'Soma dos lotes filtrados' },
-      { label: 'Urgentes (<= 15d)', valor: `${urgentesCount} lotes`, subtitulo: 'Prioridade máxima de saída' },
-      { label: 'Já Vencidos', valor: `${vencidosCount} lotes`, subtitulo: 'Bloqueados para consumo' }
+      { label: 'Lotes Listados', valor: `${lista.length} ${lista.length === 1 ? 'lote' : 'lotes'}`, subtitulo: somenteRisco ? 'Em até 30 dias ou vencidos' : 'Ordenados por FEFO' },
+      { label: 'Volume Total', valor: `${formatarNumero(somaUnidades)} ${somaUnidades === 1 ? 'unidade' : 'unidades'}`, subtitulo: 'Soma dos lotes filtrados' },
+      { label: 'Urgentes (até 15 dias)', valor: `${urgentesCount} ${urgentesCount === 1 ? 'lote' : 'lotes'}`, subtitulo: 'Prioridade máxima de saída' },
+      { label: 'Já Vencidos', valor: `${vencidosCount} ${vencidosCount === 1 ? 'lote' : 'lotes'}`, subtitulo: 'Bloqueados para consumo' }
     ],
     graficoPrincipal: {
       titulo: 'Quantidade por Lote (Top 8 mais próximos do vencimento)',
@@ -623,7 +639,7 @@ function construirSecaoInventarioFefo(ctx, somenteRisco) {
       titulo: 'Distribuição por Categoria',
       subtitulo: 'Participação em unidades nos lotes listados',
       badge: 'Categorias',
-      unidadeCentro: 'un.',
+      unidadeCentro: 'unidades',
       labels: Object.keys(porCat),
       valores: Object.values(porCat),
       vazio: somaUnidades <= 0
@@ -695,10 +711,10 @@ function construirSecaoBalancoMinimo(ctx) {
     resumoInline: `${prods.length} itens • ${criticos.length} críticos • déficit de ${formatarNumero(totalFaltante)} un.`,
     totalRegistros: prods.length,
     kpis: [
-      { label: 'Produtos Analisados', valor: `${prods.length} itens`, subtitulo: 'Agrupados do estoque ativo' },
-      { label: 'Abaixo do Mínimo', valor: `${criticos.length} críticos`, subtitulo: 'Necessitam reposição' },
-      { label: 'Abastecidos', valor: `${okCount} regulares`, subtitulo: 'Dentro da meta mínima' },
-      { label: 'Déficit Total', valor: `${formatarNumero(totalFaltante)} un.`, subtitulo: 'Unidades para recompor meta' }
+      { label: 'Produtos Analisados', valor: `${prods.length} ${prods.length === 1 ? 'item' : 'itens'}`, subtitulo: 'Agrupados do estoque ativo' },
+      { label: 'Abaixo do Mínimo', valor: `${criticos.length} ${criticos.length === 1 ? 'crítico' : 'críticos'}`, subtitulo: 'Necessitam reposição' },
+      { label: 'Abastecidos', valor: `${okCount} ${okCount === 1 ? 'regular' : 'regulares'}`, subtitulo: 'Dentro da meta mínima' },
+      { label: 'Déficit Total', valor: `${formatarNumero(totalFaltante)} ${totalFaltante === 1 ? 'unidade' : 'unidades'}`, subtitulo: 'Unidades para recompor meta' }
     ],
     graficoPrincipal: {
       titulo: 'Saldo Atual vs. Meta Mínima por Produto',
@@ -801,10 +817,10 @@ function construirSecaoOcupacaoLocais(ctx) {
     resumoInline: `${locais.length} locais • ${emUso} em uso • ${formatarNumero(totalUn)} un.`,
     totalRegistros: locais.length,
     kpis: [
-      { label: 'Locais Cadastrados', valor: `${locais.length} espaços`, subtitulo: 'Armários e geladeiras ativos' },
+      { label: 'Locais Cadastrados', valor: `${locais.length} ${locais.length === 1 ? 'espaço' : 'espaços'}`, subtitulo: 'Armários e geladeiras ativos' },
       { label: 'Em Uso / Livres', valor: `${emUso} / ${locais.length - emUso}`, subtitulo: 'Ocupação física atual' },
       { label: 'Armários / Geladeiras', valor: `${armarios} / ${geladeiras}`, subtitulo: 'Distribuição por ambiente' },
-      { label: 'Unidades Guardadas', valor: `${formatarNumero(totalUn)} un.`, subtitulo: 'Total armazenado no filtro' }
+      { label: 'Unidades Guardadas', valor: `${formatarNumero(totalUn)} ${totalUn === 1 ? 'unidade' : 'unidades'}`, subtitulo: 'Total armazenado no filtro' }
     ],
     graficoPrincipal: {
       titulo: 'Unidades Armazenadas por Local',
@@ -915,10 +931,10 @@ function construirSecaoMovimentacoes(ctx, somentePerdas) {
     resumoInline: `${movs.length} operações • ${formatarNumero(totalMov)} un. movimentadas`,
     totalRegistros: movs.length,
     kpis: [
-      { label: 'Operações no Período', valor: `${movs.length} reg.`, subtitulo: somentePerdas ? 'Ocorrências de perda/avaria' : 'Total de registros filtrados' },
-      { label: 'Volume Movimentado', valor: `${formatarNumero(totalMov)} un.`, subtitulo: 'Soma de unidades movimentadas' },
+      { label: 'Operações no Período', valor: `${movs.length} ${movs.length === 1 ? 'registro' : 'registros'}`, subtitulo: somentePerdas ? 'Ocorrências de perda/avaria' : 'Total de registros filtrados' },
+      { label: 'Volume Movimentado', valor: `${formatarNumero(totalMov)} ${totalMov === 1 ? 'unidade' : 'unidades'}`, subtitulo: 'Soma de unidades movimentadas' },
       { label: 'Entradas / Saídas', valor: `+${formatarNumero(entradas)} / -${formatarNumero(saidas)}`, subtitulo: 'Fluxo de entrada e baixa' },
-      { label: 'Ajustes de Contagem', valor: `${ajustes} ajustes`, subtitulo: 'Correções físicas de inventário' }
+      { label: 'Ajustes de Contagem', valor: `${ajustes} ${ajustes === 1 ? 'ajuste' : 'ajustes'}`, subtitulo: 'Correções físicas de inventário' }
     ],
     graficoPrincipal: {
       titulo: 'Volume por Operação Recente',
@@ -932,7 +948,7 @@ function construirSecaoMovimentacoes(ctx, somentePerdas) {
       titulo: 'Distribuição por Tipo de Movimentação',
       subtitulo: 'Participação em unidades por operação',
       badge: 'Operações',
-      unidadeCentro: 'un.',
+      unidadeCentro: 'unidades',
       labels: Object.keys(contagemPorTipo),
       valores: Object.values(contagemPorTipo),
       vazio: totalMov <= 0
@@ -1020,10 +1036,10 @@ function construirSecaoCampanhasFinalizadas(ctx) {
     resumoInline: `${finalizadas.length} encerradas • ${taxaSucesso}% sucesso`,
     totalRegistros: finalizadas.length,
     kpis: [
-      { label: 'Campanhas Finalizadas', valor: `${finalizadas.length} camp.`, subtitulo: `${sucessos} sucesso / ${falhas} abaixo` },
+      { label: 'Campanhas Finalizadas', valor: `${finalizadas.length} ${finalizadas.length === 1 ? 'campanha' : 'campanhas'}`, subtitulo: `${sucessos} sucesso / ${falhas} abaixo` },
       { label: 'Taxa de Sucesso', valor: `${taxaSucesso}%`, subtitulo: 'Metas integralmente atingidas' },
       { label: 'Meta vs. Recebido', valor: `${formatarNumero(totalRecebido)} / ${formatarNumero(totalMeta)}`, subtitulo: 'Unidades arrecadadas vs. meta' },
-      { label: 'Saldo Líquido', valor: `${saldoGeral >= 0 ? `+${saldoGeral}` : saldoGeral} un.`, subtitulo: 'Diferença frente às metas' }
+      { label: 'Saldo Líquido', valor: `${saldoGeral >= 0 ? `+${saldoGeral}` : saldoGeral} ${Math.abs(saldoGeral) === 1 ? 'unidade' : 'unidades'}`, subtitulo: 'Diferença frente às metas' }
     ],
     graficoPrincipal: {
       titulo: 'Meta vs. Recebido Real por Campanha',
@@ -1225,7 +1241,7 @@ function construirSecaoDoadores() {
     resumoInline: `${total} cadastrados • ${ativos} ativos (${pf} PF / ${pj} PJ)`,
     totalRegistros: total,
     kpis: [
-      { label: 'Total de Doadores', valor: `${total} cad.`, subtitulo: 'Pessoas físicas e jurídicas' },
+      { label: 'Total de Doadores', valor: `${total} ${total === 1 ? 'cadastrado' : 'cadastrados'}`, subtitulo: 'Pessoas físicas e jurídicas' },
       { label: 'Ativos / Inativos', valor: `${ativos} / ${total - ativos}`, subtitulo: 'Disponíveis para contato' },
       { label: 'Pessoa Física (PF)', valor: `${pf}`, subtitulo: 'Doadores individuais' },
       { label: 'Pessoa Jurídica (PJ)', valor: `${pj}`, subtitulo: 'Empresas e parceiros' }
@@ -1325,7 +1341,7 @@ function construirSecaoInstituicoes() {
     resumoInline: `${total} cadastradas • ${ativas} ativas • ${comWhatsapp} com WhatsApp`,
     totalRegistros: total,
     kpis: [
-      { label: 'Total de Instituições', valor: `${total} cad.`, subtitulo: 'Unidades cadastradas na rede' },
+      { label: 'Total de Instituições', valor: `${total} ${total === 1 ? 'cadastrada' : 'cadastradas'}`, subtitulo: 'Unidades cadastradas na rede' },
       { label: 'Ativas / Inativas', valor: `${ativas} / ${total - ativas}`, subtitulo: 'Parcerias em operação' },
       { label: 'Tipos de Unidade', valor: `${Object.keys(porTipo).length}`, subtitulo: 'Classificações cadastradas' },
       { label: 'Com WhatsApp', valor: `${comWhatsapp}`, subtitulo: 'Contatos diretos habilitados' }
@@ -1342,7 +1358,7 @@ function construirSecaoInstituicoes() {
       titulo: 'Status das Instituições',
       subtitulo: 'Unidades ativas vs. inativas',
       badge: 'Status',
-      unidadeCentro: 'unid.',
+      unidadeCentro: 'unidades',
       labels: ['Ativas', 'Inativas'],
       valores: [ativas, total - ativas],
       cores: ['#10B981', '#94A3B8'],
@@ -1432,12 +1448,33 @@ function montarPacoteRelatorio(filtros) {
     const vencendo = ctx.lotesFiltrados.filter((l) => l.diasRestantes <= 30).length;
     const totalCategorias = ctx.todasCategorias.length;
 
+    const qtdMovs = ctx.movimentacoes.length;
+    const qtdCamps = campanhasAwsRelatorio.filter((c) => c.status === 'encerrada').length;
+    const qtdDoadores = doadoresAwsRelatorio.length;
+    const qtdInst = instituicoesAwsRelatorio.length;
+
     const kpisConsolidados = !filtros.temFiltroAtivo
       ? [
-        { label: 'Total em Estoque', valor: `${formatarNumero(totalUnidades)} un.`, subtitulo: `${ctx.lotesFiltrados.length} lotes • ${totalCategorias} categorias` },
-        { label: 'Alertas Operacionais', valor: `${criticos.length} mín. / ${vencendo} FEFO`, subtitulo: 'Itens em falta e vencimentos <= 30d' },
-        { label: 'Movimentações e Campanhas', valor: `${ctx.movimentacoes.length} mov. / ${campanhasAwsRelatorio.filter((c) => c.status === 'encerrada').length} camp.`, subtitulo: `${logsAuditoriaAws.length} logs dedicados auditados` },
-        { label: 'Rede de Apoio', valor: `${doadoresAwsRelatorio.length} doad. / ${instituicoesAwsRelatorio.length} inst.`, subtitulo: `${ctx.locaisReconciliados.length} locais de armazenamento` }
+        {
+          label: 'Total em Estoque',
+          valor: `${formatarNumero(totalUnidades)} ${totalUnidades === 1 ? 'unidade' : 'unidades'}`,
+          subtitulo: `${ctx.lotesFiltrados.length} ${ctx.lotesFiltrados.length === 1 ? 'lote' : 'lotes'} • ${totalCategorias} ${totalCategorias === 1 ? 'categoria' : 'categorias'}`
+        },
+        {
+          label: 'Alertas Operacionais',
+          valor: `${criticos.length} abaixo do mínimo / ${vencendo} vencendo`,
+          subtitulo: 'Itens em falta e vencimentos em até 30 dias'
+        },
+        {
+          label: 'Movimentações e Campanhas',
+          valor: `${qtdMovs} ${qtdMovs === 1 ? 'movimentação' : 'movimentações'} / ${qtdCamps} ${qtdCamps === 1 ? 'campanha' : 'campanhas'}`,
+          subtitulo: `${logsAuditoriaAws.length} ${logsAuditoriaAws.length === 1 ? 'registro de auditoria' : 'registros de auditoria'}`
+        },
+        {
+          label: 'Rede de Apoio',
+          valor: `${qtdDoadores} ${qtdDoadores === 1 ? 'doador' : 'doadores'} / ${qtdInst} ${qtdInst === 1 ? 'instituição' : 'instituições'}`,
+          subtitulo: `${ctx.locaisReconciliados.length} ${ctx.locaisReconciliados.length === 1 ? 'local' : 'locais'} de armazenamento`
+        }
       ]
       : secPrincipal.kpis;
 
@@ -1521,7 +1558,7 @@ function atualizarKpisRelatorio(kpis, tituloRelatorio) {
   }
 
   ultimoResumoTextoWhatsApp =
-    `📊 *${tituloRelatorio || 'Relatório'}* — Casa da Criança\n` +
+    `*${tituloRelatorio || 'Relatório'}* — Casa da Criança\n` +
     lista.map((k) => `• ${k.label}: ${k.valor}`).join('\n') +
     `\nEmitido em ${new Date().toLocaleString('pt-BR')}`;
 }
@@ -1703,7 +1740,7 @@ function renderizarGraficosRelatorio(configPrincipal, configSecundario) {
         <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${escaparTextoSeguro(cor)}"></span>
-            <span class="font-semibold text-slate-700 truncate" title="${escaparTextoSeguro(lbl)}">${escaparTextoSeguro(lbl)}</span>
+            <span class="font-semibold text-slate-700 leading-snug break-words" title="${escaparTextoSeguro(lbl)}">${escaparTextoSeguro(lbl)}</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             <span class="text-slate-500 font-medium">${formatarNumero(val)}</span>
@@ -1767,7 +1804,7 @@ function renderizarResumoModulosCompleto(secoes, visivel) {
     <button type="button" onclick="selecionarTipoRelatorioRapido('${escaparJsArg(sec.codigo)}')" class="text-left p-3 rounded-xl bg-slate-50 hover:bg-pastelBlue/50 border border-slate-200 hover:border-blue-300 transition flex flex-col justify-between gap-1.5 group">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[10px] font-bold uppercase tracking-wide text-brandBlue bg-pastelBlue px-2 py-0.5 rounded-md">${String(sec.numero).padStart(2, '0')}</span>
-        <span class="text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200">${sec.totalRegistros} reg.</span>
+        <span class="text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200">${sec.totalRegistros} ${sec.totalRegistros === 1 ? 'registro' : 'registros'}</span>
       </div>
       <h3 class="text-xs font-bold text-brandBlue group-hover:underline leading-snug">${escaparTextoSeguro(sec.titulo)}</h3>
       <p class="text-[11px] text-slate-500 truncate" title="${escaparTextoSeguro(sec.resumoInline)}">${escaparTextoSeguro(sec.resumoInline)}</p>
@@ -2267,12 +2304,12 @@ function atualizarTextoMensagemWhatsAppRel() {
   partes.push(ultimoResumoTextoWhatsApp);
 
   if (wppRelItensSelecionados.length > 0) {
-    partes.push('\n📦 *Itens solicitados:*\n' + wppRelItensSelecionados.map((i) => `• ${i}`).join('\n'));
+    partes.push('\n*Itens solicitados:*\n' + wppRelItensSelecionados.map((i) => `• ${i}`).join('\n'));
   }
 
   const camps = campanhasAwsRelatorio.filter((c) => wppRelCampanhasSelecionadas.has(c.idCampanha));
   if (camps.length > 0) {
-    partes.push('\n📢 *Campanhas ativas:*\n' + camps.map((c) => `• *${c.titulo}* — ${c.itemFoco} (Meta: ${c.metaUnidades} un.)`).join('\n'));
+    partes.push('\n*Campanhas ativas:*\n' + camps.map((c) => `• *${c.titulo}* — ${c.itemFoco} (Meta: ${c.metaUnidades} unidades)`).join('\n'));
   }
 
   document.getElementById('wpp-mensagem-texto').value = partes.join('\n');
@@ -2292,7 +2329,7 @@ function enviarMensagemWhatsAppRelatorio(event) {
     return;
   }
   const fone = num.startsWith('55') ? num : `55${num}`;
-  window.open(`https://wa.me/${fone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  window.open(`https://api.whatsapp.com/send?phone=${fone}&text=${encodeURIComponent(msg.normalize('NFC'))}`, '_blank', 'noopener,noreferrer');
   fecharModal('modal-whatsapp-relatorio');
 }
 

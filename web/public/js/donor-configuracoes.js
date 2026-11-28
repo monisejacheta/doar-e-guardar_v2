@@ -1,6 +1,6 @@
 /**
- * Módulo de Conta, Preferências de WhatsApp e Acessibilidade (Perfil Doador)
- * Conectado à AWS (tb_doadores) e sincronizado com accessibility.js.
+ * Módulo de Conta e Preferências de WhatsApp (Perfil Doador)
+ * Conectado à AWS (tb_doadores).
  */
 
 const URL_API_CONFIG_DOADOR = 'https://zqc7b27zwivnfyczo5kedb3vta0evazc.lambda-url.us-east-2.on.aws/api/estoque';
@@ -54,8 +54,6 @@ async function carregarDadosPerfilDoador(user) {
   } catch (erro) {
     console.warn('Aviso ao buscar preferências do doador na AWS:', erro);
   }
-
-  atualizarStatusVisualAcessibilidade();
 }
 
 async function salvarConfiguracoesDoador(event) {
@@ -106,64 +104,5 @@ async function salvarConfiguracoesDoador(event) {
   }
 }
 
-// ==========================================
-// CONFIGURAÇÕES DE ACESSIBILIDADE NA PÁGINA
-// ==========================================
-function atualizarStatusVisualAcessibilidade() {
-  const contrasteAtivo = document.documentElement.classList.contains('high-contrast') || localStorage.getItem('dg_alto_contraste') === 'true';
-  const fonteSalva = localStorage.getItem('dg_fonte') || 'normal';
-
-  const badgeContraste = document.getElementById('status-alto-contraste');
-  if (badgeContraste) {
-    badgeContraste.textContent = contrasteAtivo ? 'Ativado' : 'Desativado';
-    badgeContraste.className = `px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
-      contrasteAtivo ? 'bg-brandBlue text-white' : 'bg-slate-200 text-slate-700'
-    }`;
-  }
-
-  const mapaFontes = { normal: '100%', large: '115%', extra: '130%' };
-  document.documentElement.style.fontSize = mapaFontes[fonteSalva] || '100%';
-
-  ['normal', 'large', 'extra'].forEach((tam) => {
-    const btn = document.getElementById(`btn-fonte-${tam}`);
-    if (!btn) return;
-    const ativo = tam === fonteSalva;
-    btn.className = `flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition ${
-      ativo
-        ? 'bg-brandBlue text-white border-brandBlue shadow-sm'
-        : 'bg-white text-brandBlue border-slate-200 hover:bg-pastelBlue/40'
-    }`;
-  });
-}
-
-function alternarAltoContrastePagina() {
-  if (typeof window.alternarAltoContraste === 'function') {
-    window.alternarAltoContraste();
-  } else {
-    document.documentElement.classList.toggle('high-contrast');
-    const ativo = document.documentElement.classList.contains('high-contrast');
-    localStorage.setItem('dg_alto_contraste', ativo ? 'true' : 'false');
-  }
-  atualizarStatusVisualAcessibilidade();
-}
-
-function definirTamanhoFontePagina(nivel) {
-  const mapa = { normal: '100%', large: '115%', extra: '130%' };
-  document.documentElement.style.fontSize = mapa[nivel] || '100%';
-  localStorage.setItem('dg_fonte', nivel);
-  atualizarStatusVisualAcessibilidade();
-}
-
-function restaurarAcessibilidadePadrao() {
-  document.documentElement.classList.remove('high-contrast');
-  localStorage.setItem('dg_alto_contraste', 'false');
-  definirTamanhoFontePagina('normal');
-  mostrarFeedbackConfigDoador('Configurações de acessibilidade restauradas para o padrão.', true);
-}
-
 window.carregarDadosPerfilDoador = carregarDadosPerfilDoador;
 window.salvarConfiguracoesDoador = salvarConfiguracoesDoador;
-window.alternarAltoContrastePagina = alternarAltoContrastePagina;
-window.definirTamanhoFontePagina = definirTamanhoFontePagina;
-window.restaurarAcessibilidadePadrao = restaurarAcessibilidadePadrao;
-window.atualizarStatusVisualAcessibilidade = atualizarStatusVisualAcessibilidade;

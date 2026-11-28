@@ -282,7 +282,7 @@
     const total = valores.reduce((acc, v) => acc + v, 0);
     if (labels.length === 0 || total <= 0) return null;
 
-    const superficie = criarCanvasOffscreen(900, 500);
+    const superficie = criarCanvasOffscreen(960, 500);
     if (!superficie) return null;
 
     const cores = Array.isArray(configSecundario.cores) && configSecundario.cores.length > 0
@@ -342,14 +342,14 @@
                 boxHeight: 18,
                 padding: 16,
                 color: '#1E293B',
-                font: { size: 17, weight: '600', family: 'Inter, Arial, sans-serif' },
+                font: { size: 15, weight: '600', family: 'Inter, Arial, sans-serif' },
                 generateLabels(chartInst) {
                   const data = chartInst.data;
                   const ds = data.datasets[0] || {};
                   return (data.labels || []).map((lbl, idx) => {
                     const val = Number((ds.data || [])[idx] || 0);
                     const perc = total > 0 ? Math.round((val / total) * 100) : 0;
-                    const nomeCurto = lbl.length > 20 ? `${lbl.slice(0, 18)}...` : lbl;
+                    const nomeCurto = lbl.length > 36 ? `${lbl.slice(0, 34)}...` : lbl;
                     return {
                       text: `${nomeCurto}: ${val.toLocaleString('pt-BR')} (${perc}%)`,
                       fillStyle: Array.isArray(ds.backgroundColor) ? ds.backgroundColor[idx] : '#1E3A8A',
@@ -472,8 +472,14 @@
 
       doc.setTextColor(...tema.valor);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.text(truncarTextoLargura(doc, kpi.valor, maxTxt), x + 3, y + 12.2);
+      const valorSanitizado = sanitizarTextoPdf(kpi.valor);
+      let fontSizeValor = 11;
+      doc.setFontSize(fontSizeValor);
+      while (fontSizeValor > 8 && doc.getTextWidth(valorSanitizado) > maxTxt) {
+        fontSizeValor -= 0.5;
+        doc.setFontSize(fontSizeValor);
+      }
+      doc.text(truncarTextoLargura(doc, valorSanitizado, maxTxt), x + 3, y + 12.2);
 
       doc.setTextColor(...CORES_PDF.slate500);
       doc.setFont('helvetica', 'normal');

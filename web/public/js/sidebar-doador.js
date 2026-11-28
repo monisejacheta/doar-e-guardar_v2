@@ -3,9 +3,69 @@
  * Mesmo padrão visual da barra lateral Pública e Administrativa.
  */
 
+function garantirModalAcessibilidadeDoador() {
+  if (!window.abrirModal) {
+    window.abrirModal = function (id) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      const modalBox = modal.querySelector('div');
+      modal.classList.remove('hidden');
+      setTimeout(() => {
+        modal.classList.remove('opacity-0');
+        if (modalBox) modalBox.classList.remove('scale-95');
+      }, 10);
+    };
+  }
+
+  if (!window.fecharModal) {
+    window.fecharModal = function (id) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      const modalBox = modal.querySelector('div');
+      modal.classList.add('opacity-0');
+      if (modalBox) modalBox.classList.add('scale-95');
+      setTimeout(() => {
+        modal.classList.add('hidden');
+      }, 300);
+    };
+  }
+
+  if (!document.getElementById('modal-configuracoes')) {
+    const divModal = document.createElement('div');
+    divModal.id = 'modal-configuracoes';
+    divModal.className = 'hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300';
+    divModal.innerHTML = `
+      <div class="bg-white rounded-3xl shadow-xl max-w-sm w-full p-8 relative transform scale-95 transition-transform duration-300">
+        <button type="button" onclick="fecharModal('modal-configuracoes')" class="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+          <i class="ph ph-x text-xl"></i>
+        </button>
+        <div class="text-center mb-6">
+          <i class="ph ph-sliders text-4xl text-brandBlue mb-2"></i>
+          <h3 class="text-2xl font-bold text-brandBlue">Acessibilidade</h3>
+          <p class="text-slate-500 text-sm mt-1">Ajuste a visualização do portal para a sua necessidade.</p>
+        </div>
+        <div class="space-y-4">
+          <div class="p-4 bg-pastelBlue/30 rounded-2xl border border-pastelBlue">
+            <p class="text-sm font-bold text-brandBlue mb-3">Recursos Visuais</p>
+            <button type="button" onclick="alternarAltoContraste()" class="w-full flex items-center gap-3 px-4 py-3 bg-white rounded-xl text-blue-900 hover:bg-blue-50 transition mb-2 shadow-sm border border-slate-100 font-semibold text-sm">
+              <i class="ph ph-moon text-xl"></i> Alternar Alto Contraste
+            </button>
+            <button type="button" onclick="alternarTamanhoFonte()" class="w-full flex items-center gap-3 px-4 py-3 bg-white rounded-xl text-blue-900 hover:bg-blue-50 transition shadow-sm border border-slate-100 font-semibold text-sm">
+              <i class="ph ph-text-aa text-xl"></i> Aumentar / Ajustar Fonte
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(divModal);
+  }
+}
+
 function renderizarSidebarDoador(paginaAtiva, user = null) {
   const container = document.getElementById('sidebar-doador-container');
   if (!container) return;
+
+  garantirModalAcessibilidadeDoador();
 
   const nome = user?.displayName || (user?.email ? user.email.split('@')[0] : 'Doador');
   const foto = user?.photoURL || '../../public/assets/avatarPublico02.png';
@@ -64,8 +124,8 @@ function renderizarSidebarDoador(paginaAtiva, user = null) {
       </nav>
 
       <div class="p-3.5 border-t border-white/60 space-y-2 bg-white/30">
-        <button type="button" onclick="alternarAltoContraste()" class="flex items-center justify-center gap-2 w-full py-2.5 bg-white rounded-xl text-blue-900 font-medium hover:bg-blue-50 transition shadow-sm text-sm">
-          <i class="ph ph-moon text-lg"></i> Modo Noturno
+        <button type="button" onclick="abrirModal('modal-configuracoes')" class="flex items-center justify-center gap-2 w-full py-2.5 bg-white rounded-xl text-blue-900 font-medium hover:bg-blue-50 transition shadow-sm text-sm">
+          <i class="ph ph-gear text-lg"></i> Acessibilidade
         </button>
 
         <button type="button" onclick="realizarLogout()" class="flex items-center justify-center gap-2 w-full py-2.5 bg-red-100 rounded-xl text-red-700 font-semibold hover:bg-red-200 transition shadow-sm text-sm">
