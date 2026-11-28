@@ -7,8 +7,9 @@
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
   
   <script>
     tailwind.config = {
@@ -50,7 +51,7 @@
       <div class="min-w-0 flex-1">
         <span class="inline-flex items-center gap-1.5 bg-pastelBlue text-brandBlue px-2 py-0.5 rounded-full font-bold text-[10px] mb-0.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-          <span>Relatórios gerados em tempo real • Download local</span>
+          <span>Relatórios vetoriais em tempo real • Exportação oficial local</span>
         </span>
         <h1 class="text-lg lg:text-xl font-extrabold text-brandBlue flex items-center gap-2">
           <i class="ph ph-chart-line-up text-xl shrink-0"></i>
@@ -94,14 +95,15 @@
         <div class="md:col-span-4">
           <label for="tipo-relatorio" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Tipo de Relatório</label>
           <select id="tipo-relatorio" onchange="renderizarRelatorioSelecionado()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-brandBlue">
-            <option value="VISAO_GERAL">1. Resumo Executivo Geral</option>
-            <option value="CAMPANHAS_FINALIZADAS">2. Campanhas Finalizadas (Sucesso / Falha)</option>
-            <option value="INVENTARIO_FEFO">3. Estoque Atual e Validades</option>
-            <option value="MOVIMENTACOES">4. Entradas, Saídas e Ajustes</option>
-            <option value="PERDAS_DESCARTES">5. Perdas e Descartes</option>
-            <option value="BALANCO_MINIMO">6. Saldo Atual vs. Estoque Mínimo</option>
-            <option value="RISCO_PERDAS">7. Risco de Vencimento (Até 30 dias)</option>
-            <option value="OCUPACAO_LOCAIS">8. Ocupação por Armário e Geladeira</option>
+            <option value="COMPLETO" selected>0. Relatório Completo (Todas as Categorias)</option>
+            <option value="VISAO_GERAL">1. Resumo Executivo por Categoria</option>
+            <option value="INVENTARIO_FEFO">2. Estoque Atual e Validades (FEFO)</option>
+            <option value="RISCO_PERDAS">3. Risco de Vencimento (Até 30 dias)</option>
+            <option value="BALANCO_MINIMO">4. Saldo Atual vs. Estoque Mínimo</option>
+            <option value="OCUPACAO_LOCAIS">5. Ocupação por Armário e Geladeira</option>
+            <option value="MOVIMENTACOES">6. Entradas, Saídas e Ajustes</option>
+            <option value="PERDAS_DESCARTES">7. Perdas e Descartes</option>
+            <option value="CAMPANHAS_FINALIZADAS">8. Campanhas Finalizadas (Sucesso / Falha)</option>
             <option value="LOGS_AUDITORIA">9. Histórico de Auditoria</option>
             <option value="DOADORES">10. Doadores (Consulta e Cadastro)</option>
             <option value="INSTITUICOES">11. Instituições Parceiras (Consulta e Cadastro)</option>
@@ -118,7 +120,7 @@
         <div class="md:col-span-2">
           <label for="relatorio-categoria" class="block text-[10px] font-bold text-brandBlue uppercase mb-0.5">Categoria</label>
           <select id="relatorio-categoria" onchange="renderizarRelatorioSelecionado()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-brandBlue">
-            <option value="TODAS">Todas</option>
+            <option value="TODAS">Todas as categorias</option>
           </select>
         </div>
 
@@ -133,9 +135,18 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-500">
-        <span id="data-emissao-relatorio">Aguardando dados...</span>
-        <label class="inline-flex items-center gap-1.5 font-semibold text-brandBlue">
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <span id="data-emissao-relatorio" class="whitespace-nowrap">Aguardando dados...</span>
+          <span id="badge-escopo-pdf" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pastelGreen text-emerald-900 border border-emerald-200 font-bold text-[10px]">
+            Sem filtros ativos • PDF gera relatório completo (todas as categorias)
+          </span>
+          <button type="button" id="btn-limpar-filtros" onclick="limparFiltrosRelatorio()" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-brandBlue font-bold text-[10px] transition">
+            <i class="ph-bold ph-x-circle text-xs"></i>
+            <span>Limpar filtros</span>
+          </button>
+        </div>
+        <label class="inline-flex items-center gap-1.5 font-semibold text-brandBlue shrink-0">
           <span>Formato do Gráfico Principal:</span>
           <select id="tipo-grafico-preferido" onchange="renderizarRelatorioSelecionado()" class="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded-md text-[11px] font-bold text-brandBlue focus:outline-none">
             <option value="bar">Colunas</option>
@@ -146,54 +157,103 @@
       </div>
     </section>
 
-    <!-- Área Exportável em PDF (KPIs + Gráficos + Tabela) -->
+    <!-- Painel Principal do Relatório -->
     <div id="area-exportavel-relatorio" class="space-y-3.5">
 
       <!-- 4 KPIs Dinâmicos -->
-      <section class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 items-stretch">
-        <div class="h-full bg-pastelBlue/60 border border-pastelBlue px-3.5 py-2.5 rounded-xl shadow-sm">
-          <span id="rel-kpi-1-label" class="text-[10px] font-bold uppercase text-brandBlue block truncate">Indicador 1</span>
-          <span id="rel-kpi-1" class="text-lg font-extrabold text-brandBlue leading-tight mt-0.5 block truncate">--</span>
+      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 items-stretch">
+        <div class="h-full bg-pastelBlue/60 border border-pastelBlue px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
+          <span id="rel-kpi-1-label" class="text-[10px] font-bold uppercase tracking-wide text-brandBlue block truncate">Indicador 1</span>
+          <span id="rel-kpi-1" class="text-lg font-extrabold text-brandBlue leading-tight mt-1 block whitespace-nowrap">--</span>
+          <span id="rel-kpi-1-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
         </div>
-        <div class="h-full bg-pastelGreen/60 border border-pastelGreen px-3.5 py-2.5 rounded-xl shadow-sm">
-          <span id="rel-kpi-2-label" class="text-[10px] font-bold uppercase text-emerald-900 block truncate">Indicador 2</span>
-          <span id="rel-kpi-2" class="text-lg font-extrabold text-emerald-900 leading-tight mt-0.5 block truncate">--</span>
+        <div class="h-full bg-pastelGreen/60 border border-pastelGreen px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
+          <span id="rel-kpi-2-label" class="text-[10px] font-bold uppercase tracking-wide text-emerald-900 block truncate">Indicador 2</span>
+          <span id="rel-kpi-2" class="text-lg font-extrabold text-emerald-900 leading-tight mt-1 block whitespace-nowrap">--</span>
+          <span id="rel-kpi-2-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
         </div>
-        <div class="h-full bg-pastelYellow/70 border border-pastelYellow px-3.5 py-2.5 rounded-xl shadow-sm">
-          <span id="rel-kpi-3-label" class="text-[10px] font-bold uppercase text-yellow-900 block truncate">Indicador 3</span>
-          <span id="rel-kpi-3" class="text-lg font-extrabold text-yellow-900 leading-tight mt-0.5 block truncate">--</span>
+        <div class="h-full bg-pastelYellow/70 border border-pastelYellow px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
+          <span id="rel-kpi-3-label" class="text-[10px] font-bold uppercase tracking-wide text-yellow-900 block truncate">Indicador 3</span>
+          <span id="rel-kpi-3" class="text-lg font-extrabold text-yellow-900 leading-tight mt-1 block whitespace-nowrap">--</span>
+          <span id="rel-kpi-3-sub" class="text-[11px] font-medium text-slate-600 mt-0.5 block truncate">Aguardando carregamento</span>
         </div>
-        <div class="h-full bg-white border border-slate-200 px-3.5 py-2.5 rounded-xl shadow-sm">
-          <span id="rel-kpi-4-label" class="text-[10px] font-bold uppercase text-slate-600 block truncate">Indicador 4</span>
-          <span id="rel-kpi-4" class="text-lg font-extrabold text-brandBlue leading-tight mt-0.5 block truncate">--</span>
+        <div class="h-full bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-sm flex flex-col justify-between">
+          <span id="rel-kpi-4-label" class="text-[10px] font-bold uppercase tracking-wide text-slate-600 block truncate">Indicador 4</span>
+          <span id="rel-kpi-4" class="text-lg font-extrabold text-brandBlue leading-tight mt-1 block whitespace-nowrap">--</span>
+          <span id="rel-kpi-4-sub" class="text-[11px] font-medium text-slate-500 mt-0.5 block truncate">Aguardando carregamento</span>
         </div>
       </section>
 
-      <!-- Gráficos Lado a Lado -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        <div class="lg:col-span-7 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <h3 id="titulo-grafico-1" class="text-xs font-bold text-brandBlue">Gráfico Comparativo</h3>
-          <div class="relative h-56 w-full">
+      <!-- Gráficos Lado a Lado Alinhados -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+        <div class="lg:col-span-7 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col min-w-0">
+          <div class="flex items-start justify-between gap-2 pb-2.5 mb-2 border-b border-slate-100 min-h-[46px]">
+            <div class="min-w-0 flex-1">
+              <h3 id="titulo-grafico-1" class="text-xs font-bold text-brandBlue leading-snug">Gráfico Comparativo</h3>
+              <p id="subtitulo-grafico-1" class="text-[11px] text-slate-500 mt-0.5 leading-snug">Comparativo consolidado dos dados</p>
+            </div>
+            <span id="badge-grafico-1" class="inline-flex items-center px-2 py-0.5 rounded-md bg-pastelBlue text-brandBlue text-[10px] font-bold whitespace-nowrap shrink-0">Comparativo</span>
+          </div>
+          <div class="relative flex-1 min-h-[260px] h-[260px] w-full">
             <canvas id="grafico-principal"></canvas>
+            <div id="empty-grafico-1" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-slate-400">
+              <i class="ph ph-chart-bar text-3xl mb-1.5"></i>
+              <p class="text-xs font-semibold text-slate-500">Sem dados suficientes para exibir o gráfico neste filtro.</p>
+            </div>
           </div>
         </div>
 
-        <div class="lg:col-span-5 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <h3 id="titulo-grafico-2" class="text-xs font-bold text-brandBlue">Distribuição</h3>
-          <div class="relative h-56 w-full">
-            <canvas id="grafico-secundario"></canvas>
+        <div class="lg:col-span-5 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col min-w-0">
+          <div class="flex items-start justify-between gap-2 pb-2.5 mb-2 border-b border-slate-100 min-h-[46px]">
+            <div class="min-w-0 flex-1">
+              <h3 id="titulo-grafico-2" class="text-xs font-bold text-brandBlue leading-snug">Distribuição</h3>
+              <p id="subtitulo-grafico-2" class="text-[11px] text-slate-500 mt-0.5 leading-snug">Participação proporcional</p>
+            </div>
+            <span id="badge-grafico-2" class="inline-flex items-center px-2 py-0.5 rounded-md bg-pastelGreen text-emerald-900 text-[10px] font-bold whitespace-nowrap shrink-0">Proporção</span>
+          </div>
+          <div class="relative flex-1 min-h-[260px] w-full flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div class="relative w-[192px] h-[192px] shrink-0 mx-auto">
+              <canvas id="grafico-secundario"></canvas>
+              <div id="donut-centro-overlay" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+                <span id="donut-centro-valor" class="text-xl font-extrabold text-brandBlue leading-none">--</span>
+                <span id="donut-centro-label" class="text-[10px] font-semibold text-slate-500 mt-1">total</span>
+              </div>
+            </div>
+            <div id="legenda-grafico-secundario" class="flex-1 w-full min-w-0 max-h-[228px] overflow-y-auto space-y-1.5 pr-1"></div>
+            <div id="empty-grafico-2" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-slate-400 bg-white/95 rounded-xl">
+              <i class="ph ph-chart-donut text-3xl mb-1.5"></i>
+              <p class="text-xs font-semibold text-slate-500">Nenhum dado proporcional disponível para este recorte.</p>
+            </div>
           </div>
         </div>
+      </section>
+
+      <!-- Resumo dos Módulos Incluídos no Relatório Completo -->
+      <section id="resumo-modulos-completo" class="hidden bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-bold text-brandBlue uppercase tracking-wide flex items-center gap-1.5">
+              <i class="ph-fill ph-squares-four text-sm"></i>
+              <span>Módulos Incluídos no Relatório Completo</span>
+            </h2>
+            <p class="text-[11px] text-slate-500">Clique em qualquer módulo para visualizar os detalhes na tela ou clique em <strong>Baixar PDF</strong> para gerar o documento oficial com todos eles.</p>
+          </div>
+          <span id="badge-qtd-modulos" class="text-[10px] font-bold bg-pastelBlue text-brandBlue px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap">11 módulos</span>
+        </div>
+        <div id="grid-modulos-completo" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2"></div>
       </section>
 
       <!-- Tabela do Relatório -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0 flex-1">
             <h2 id="titulo-tabela-relatorio" class="text-sm font-bold text-brandBlue truncate">Relatório</h2>
-            <p class="text-[11px] text-slate-500">Dados consolidados em tempo real para prestação de contas.</p>
+            <p id="subtitulo-tabela-relatorio" class="text-[11px] text-slate-500">Dados consolidados em tempo real para prestação de contas.</p>
           </div>
-          <span class="text-[10px] font-bold text-emerald-900 bg-pastelGreen px-2.5 py-1 rounded-lg border border-emerald-200 shrink-0">Documento Oficial</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="contador-linhas-tabela" class="text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg whitespace-nowrap">0 registros</span>
+            <span class="text-[10px] font-bold text-emerald-900 bg-pastelGreen px-2.5 py-1 rounded-lg border border-emerald-200 whitespace-nowrap">Documento Oficial</span>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -202,6 +262,7 @@
             <tbody id="tbody-relatorio" class="divide-y divide-slate-100 font-medium text-slate-800">
               <tr><td class="p-8 text-center text-brandBlue font-semibold">Carregando dados para o relatório...</td></tr>
             </tbody>
+            <tfoot id="tfoot-relatorio" class="hidden bg-pastelBlue/40 border-t-2 border-slate-200 font-bold text-brandBlue"></tfoot>
           </table>
         </div>
       </section>
@@ -366,7 +427,8 @@
   </div>
 
   <script src="../../public/js/admin.js?v=11"></script>
-  <script src="../../public/js/admin-relatorios.js?v=10"></script>
+  <script src="../../public/js/admin-relatorios-pdf.js?v=1"></script>
+  <script src="../../public/js/admin-relatorios.js?v=11"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       renderizarSidebarAdmin('relatorios');

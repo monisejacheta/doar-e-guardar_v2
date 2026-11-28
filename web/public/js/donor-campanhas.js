@@ -14,6 +14,21 @@ function escaparHtmlCampanhaDoador(texto) {
   return div.innerHTML;
 }
 
+function exibirAlertaCampanhaDoador(mensagem, tipo = 'erro') {
+  const alerta = document.getElementById('alerta-campanha-doador');
+  if (!alerta) {
+    alert(mensagem);
+    return;
+  }
+  const classesTipo = tipo === 'sucesso'
+    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+    : 'bg-red-50 border-red-200 text-red-800';
+  alerta.className = `p-3 rounded-xl border text-xs font-semibold ${classesTipo}`;
+  alerta.textContent = mensagem;
+  alerta.classList.remove('hidden');
+  alerta.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 async function carregarItensEstoqueParaCampanha() {
   const select = document.getElementById('select-item-estoque-aws');
   const boxUrgentes = document.getElementById('atalhos-itens-urgentes-campanha');
@@ -282,12 +297,7 @@ async function submeterCampanha(event) {
     alert('Proposta enviada com sucesso! Ela já está aguardando aprovação da equipe.');
     window.location.href = './minhas-campanhas.html';
   } catch (err) {
-    if (alerta) {
-      alerta.textContent = `Erro ao enviar proposta: ${err.message}`;
-      alerta.classList.remove('hidden');
-    } else {
-      alert('Erro ao enviar proposta: ' + err.message);
-    }
+    exibirAlertaCampanhaDoador(`Erro ao enviar proposta: ${err.message}`, 'erro');
     btnSubmit.disabled = false;
     btnSubmit.innerHTML = '<i class="ph-bold ph-paper-plane-right text-base"></i><span>Enviar Proposta</span>';
   }
@@ -335,6 +345,7 @@ function obterPontosColeta() {
   return pontos;
 }
 
+window.exibirAlertaCampanhaDoador = exibirAlertaCampanhaDoador;
 window.inicializarFormularioCampanhaDoador = inicializarFormularioCampanhaDoador;
 window.aoSelecionarItemEstoqueAws = aoSelecionarItemEstoqueAws;
 window.adicionarItemDoEstoqueAws = adicionarItemDoEstoqueAws;

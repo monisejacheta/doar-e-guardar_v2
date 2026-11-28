@@ -3,6 +3,7 @@ import os
 import json
 import uuid
 import boto3
+from botocore.exceptions import ClientError
 from decimal import Decimal
 from datetime import date, datetime
 from typing import Dict, Any, List, Optional
@@ -933,6 +934,59 @@ def funcaoAjustarEstoqueFisico(
     }
 
 
+def _extrair_id_campanha_payload(dados: Dict[str, Any]) -> str:
+    return str(
+        dados.get("id_campanha_doacao")
+        or dados.get("id_campanha")
+        or dados.get("idCampanha")
+        or dados.get("id")
+        or ""
+    ).strip()
+
+
+def _normalizar_campanha_payload(item: Dict[str, Any]) -> Dict[str, Any]:
+    registro = dict(item)
+    id_camp = _extrair_id_campanha_payload(registro)
+    if id_camp:
+        registro["id_campanha_doacao"] = id_camp
+        registro["id_campanha"] = id_camp
+    return registro
+
+
+def _carregar_campanhas_dynamo_ou_memoria() -> List[Dict[str, Any]]:
+    tabela_camp = _obter_tabela_dynamodb(TABELA_CAMPANHAS)
+    if tabela_camp is not None:
+        try:
+            resp = tabela_camp.scan()
+            itens = list(resp.get("Items", []))
+            while "LastEvaluatedKey" in resp:
+                resp = tabela_camp.scan(ExclusiveStartKey=resp["LastEvaluatedKey"])
+                itens.extend(resp.get("Items", []))
+            campanhas = [_normalizar_campanha_payload(c) for c in _converter_decimals(itens)]
+            for c in campanhas:
+                cid = str(c.get("id_campanha_doacao") or "")
+                if cid:
+                    _TABELA_CAMPANHAS_MEMORIA[cid] = c
+            return campanhas
+        except Exception:
+            pass
+    return [_normalizar_campanha_payload(c) for c in _TABELA_CAMPANHAS_MEMORIA.values()]
+
+
+def _persistir_campanha_dynamo(tabela_camp: Any, item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if tabela_camp is None:
+        return None
+    try:
+        tabela_camp.put_item(Item=item)
+        return None
+    except ClientError as erro:
+        if erro.response.get("Error", {}).get("Code") == "ValidationException":
+            return {"sucesso": False, "status_code": 500, "mensagem": str(erro)}
+        return None
+    except Exception:
+        return None
+
+
 def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """
     Ponto de entrada padrão da AWS Lambda para rotas de Estoque (/api/estoque/*).
@@ -1106,19 +1160,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         )
         return formatar_resposta_http(resultado["status_code"], resultado)
 
-    if acao == "consultar_campanhas":
-        tabela_camp = _obter_tabela_dynamodb(TABELA_CAMPANHAS)
-        campanhas = []
-        if tabela_camp is not None:
-            try:
-                resp = tabela_camp.scan()
-                campanhas = _converter_decimals(resp.get("Items", []))
-                for c in campanhas:
-                    _TABELA_CAMPANHAS_MEMORIA[str(c.get("id_campanha_doacao"))] = c
-            except Exception:
-                campanhas = list(_TABELA_CAMPANHAS_MEMORIA.values())
-        else:
-            campanhas = list(_TABELA_CAMPANHAS_MEMORIA.values())
+    if acao in ("consultar_campanhas", "listar_campanhas"):
+        campanhas = _carregar_campanhas_dynamo_ou_memoria()
         return formatar_resposta_http(
             200, {"sucesso": True, "status_code": 200, "campanhas": campanhas}
         )
@@ -1138,13 +1181,15 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             200, {"sucesso": True, "status_code": 200, "itens": itens_camp}
         )
 
-    if acao == "criar_campanha":
+    if acao in ("criar_campanha", "cadastrar_campanha"):
         dados_camp = corpo_requisicao.get("dados") or corpo_requisicao
-        id_camp = str(
-            dados_camp.get("id_campanha_doacao")
-            or dados_camp.get("idCampanha")
-            or f"camp_{uuid.uuid4().hex[:8]}"
-        )
+        titulo_raw = str(dados_camp.get("titulo") or dados_camp.get("nome_campanha") or "").strip()
+        if acao == "cadastrar_campanha" and not titulo_raw:
+            return formatar_resposta_http(
+                400, {"sucesso": False, "status_code": 400, "mensagem": "Informe o título da campanha."}
+            )
+
+        id_camp = _extrair_id_campanha_payload(dados_camp) or f"camp_{uuid.uuid4().hex[:8]}"
         itens_metas = dados_camp.get("itens_metas") or []
         if not itens_metas and dados_camp.get("itemFoco"):
             itens_metas = [
@@ -1155,26 +1200,53 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 }
             ]
 
+        agora_iso = datetime.now().isoformat(timespec="seconds")
+        titulo_final = titulo_raw or "Campanha Solidária"
+        descricao_final = str(dados_camp.get("objetivo_descricao_campanha") or dados_camp.get("descricao") or "").strip()
+        responsavel_final = str(
+            dados_camp.get("nome_proponente")
+            or dados_camp.get("responsavel")
+            or dados_camp.get("criadorNome")
+            or "Doador Comunitário"
+        ).strip()
+        status_padrao = "Ativa" if acao == "cadastrar_campanha" else "Pendente de Análise"
+        status_final = str(dados_camp.get("status_campanha") or dados_camp.get("status_aprovacao") or status_padrao).strip()
+        status_aprovacao_final = str(dados_camp.get("status_aprovacao") or status_final).strip()
+        data_fim_final = str(
+            dados_camp.get("data_termino_campanha")
+            or dados_camp.get("data_fim")
+            or dados_camp.get("dataLimite")
+            or date.today().isoformat()
+        ).strip()
+
         nova_camp = {
             "id_campanha_doacao": id_camp,
+            "id_campanha": id_camp,
             "id_doador_responsavel": dados_camp.get("id_doador_responsavel") or dados_camp.get("criadorEmail") or "doador",
-            "nome_proponente": dados_camp.get("nome_proponente") or dados_camp.get("criadorNome") or "Doador Comunitário",
-            "nome_campanha": dados_camp.get("nome_campanha") or dados_camp.get("titulo") or "Campanha Solidária",
-            "objetivo_descricao_campanha": dados_camp.get("objetivo_descricao_campanha") or dados_camp.get("descricao") or "",
+            "nome_proponente": responsavel_final,
+            "responsavel": responsavel_final,
+            "nome_campanha": titulo_final,
+            "titulo": titulo_final,
+            "objetivo_descricao_campanha": descricao_final,
+            "descricao": descricao_final,
+            "meta": str(dados_camp.get("meta") or "").strip(),
+            "itens_necessarios": str(dados_camp.get("itens_necessarios") or "").strip(),
             "data_inicio_campanha": dados_camp.get("data_inicio_campanha") or date.today().isoformat(),
-            "data_termino_campanha": dados_camp.get("data_termino_campanha") or dados_camp.get("dataLimite") or date.today().isoformat(),
-            "status_campanha": dados_camp.get("status_campanha") or "Pendente de Análise",
+            "data_termino_campanha": data_fim_final,
+            "data_fim": data_fim_final,
+            "status_campanha": status_final,
+            "status_aprovacao": status_aprovacao_final,
             "justificativa_parecer_tecnico": dados_camp.get("justificativa_parecer_tecnico") or dados_camp.get("parecerTecnico") or "",
             "itens_metas": itens_metas,
-            "criada_em": datetime.now().isoformat(timespec="seconds"),
+            "criada_em": agora_iso,
+            "atualizado_em": agora_iso,
         }
-        _TABELA_CAMPANHAS_MEMORIA[id_camp] = nova_camp
         tabela_camp = _obter_tabela_dynamodb(TABELA_CAMPANHAS)
-        if tabela_camp is not None:
-            try:
-                tabela_camp.put_item(Item=nova_camp)
-            except Exception:
-                pass
+        erro_put = _persistir_campanha_dynamo(tabela_camp, nova_camp)
+        if erro_put is not None:
+            return formatar_resposta_http(erro_put["status_code"], erro_put)
+
+        _TABELA_CAMPANHAS_MEMORIA[id_camp] = nova_camp
         tabela_it = _obter_tabela_dynamodb(TABELA_ITENS_CAMPANHA)
         for item_meta in itens_metas:
             reg_item = {
@@ -1192,6 +1264,101 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                     pass
         return formatar_resposta_http(
             201, {"sucesso": True, "status_code": 201, "campanha": nova_camp}
+        )
+
+    if acao == "atualizar_campanha":
+        id_camp = _extrair_id_campanha_payload(corpo_requisicao)
+        existentes: Dict[str, Dict[str, Any]] = {}
+        for c in _carregar_campanhas_dynamo_ou_memoria():
+            cid_principal = str(c.get("id_campanha_doacao") or c.get("id_campanha") or "").strip()
+            if cid_principal:
+                existentes[cid_principal] = c
+            cid_alt = str(c.get("id_campanha") or "").strip()
+            if cid_alt and cid_alt not in existentes:
+                existentes[cid_alt] = c
+
+        if not id_camp or id_camp not in existentes:
+            return formatar_resposta_http(
+                404, {"sucesso": False, "status_code": 404, "mensagem": "Campanha não encontrada."}
+            )
+
+        atual = _normalizar_campanha_payload(existentes[id_camp])
+        pk_id = str(atual.get("id_campanha_doacao") or id_camp)
+        for campo in (
+            "titulo",
+            "meta",
+            "descricao",
+            "itens_necessarios",
+            "responsavel",
+            "status_aprovacao",
+            "data_fim",
+            "nome_campanha",
+            "objetivo_descricao_campanha",
+            "status_campanha",
+            "data_termino_campanha",
+            "justificativa_parecer_tecnico",
+        ):
+            if campo in corpo_requisicao:
+                atual[campo] = corpo_requisicao[campo]
+
+        if "titulo" in corpo_requisicao and "nome_campanha" not in corpo_requisicao:
+            atual["nome_campanha"] = corpo_requisicao["titulo"]
+        if "descricao" in corpo_requisicao and "objetivo_descricao_campanha" not in corpo_requisicao:
+            atual["objetivo_descricao_campanha"] = corpo_requisicao["descricao"]
+        if "responsavel" in corpo_requisicao and "nome_proponente" not in corpo_requisicao:
+            atual["nome_proponente"] = corpo_requisicao["responsavel"]
+        if "status_aprovacao" in corpo_requisicao and "status_campanha" not in corpo_requisicao:
+            atual["status_campanha"] = corpo_requisicao["status_aprovacao"]
+        if "data_fim" in corpo_requisicao and "data_termino_campanha" not in corpo_requisicao:
+            atual["data_termino_campanha"] = corpo_requisicao["data_fim"]
+
+        atual["id_campanha_doacao"] = pk_id
+        atual["id_campanha"] = pk_id
+        atual["atualizado_em"] = datetime.now().isoformat(timespec="seconds")
+
+        tabela_camp = _obter_tabela_dynamodb(TABELA_CAMPANHAS)
+        erro_put = _persistir_campanha_dynamo(tabela_camp, atual)
+        if erro_put is not None:
+            return formatar_resposta_http(erro_put["status_code"], erro_put)
+
+        _TABELA_CAMPANHAS_MEMORIA[pk_id] = atual
+        return formatar_resposta_http(
+            200, {"sucesso": True, "status_code": 200, "campanha": atual}
+        )
+
+    if acao == "excluir_campanha":
+        id_camp = _extrair_id_campanha_payload(corpo_requisicao)
+        if not id_camp:
+            return formatar_resposta_http(
+                400, {"sucesso": False, "status_code": 400, "mensagem": "Informe o identificador da campanha para exclusão."}
+            )
+
+        for chave_mem in [
+            k for k, v in _TABELA_CAMPANHAS_MEMORIA.items()
+            if k == id_camp or str(v.get("id_campanha_doacao") or "") == id_camp or str(v.get("id_campanha") or "") == id_camp
+        ]:
+            _TABELA_CAMPANHAS_MEMORIA.pop(chave_mem, None)
+
+        tabela_camp = _obter_tabela_dynamodb(TABELA_CAMPANHAS)
+        if tabela_camp is not None:
+            try:
+                tabela_camp.delete_item(Key={"id_campanha_doacao": id_camp})
+            except ClientError as erro_del:
+                if erro_del.response.get("Error", {}).get("Code") == "ValidationException":
+                    try:
+                        tabela_camp.delete_item(Key={"id_campanha": id_camp})
+                    except ClientError as erro_fb:
+                        return formatar_resposta_http(
+                            500, {"sucesso": False, "status_code": 500, "mensagem": str(erro_fb)}
+                        )
+                else:
+                    return formatar_resposta_http(
+                        500, {"sucesso": False, "status_code": 500, "mensagem": str(erro_del)}
+                    )
+            except Exception:
+                pass
+        return formatar_resposta_http(
+            200, {"sucesso": True, "status_code": 200, "mensagem": "Campanha removida."}
         )
 
     if acao == "moderar_campanha":

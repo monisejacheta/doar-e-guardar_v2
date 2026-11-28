@@ -275,7 +275,7 @@ function renderizarMinhasCampanhas() {
 async function cancelarPropostaPendente(idCampanha, titulo) {
   if (!confirm(`Deseja cancelar e remover a proposta "${titulo}"?`)) return;
   try {
-    await fetch(URL_API_MINHAS_CAMPANHAS, {
+    const resp = await fetch(URL_API_MINHAS_CAMPANHAS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -284,6 +284,10 @@ async function cancelarPropostaPendente(idCampanha, titulo) {
         id_campanha_doacao: idCampanha
       })
     });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.sucesso === false) {
+      throw new Error(data.mensagem || data.erro || 'Não foi possível cancelar a proposta.');
+    }
     await buscarMinhasCampanhasAws();
   } catch (err) {
     alert('Não foi possível cancelar a proposta: ' + err.message);
