@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '../context/ThemeContext';
 import { estilosDora } from '../styles/dora.styles';
@@ -33,12 +34,32 @@ import {
   obterHorarioAtual,
 } from '../components/dora/types';
 
+const CHAVE_HISTORICO_DORA = '@dg_dora_historico_v1';
+const LIMITE_MENSAGENS_SALVAS = 100;
+
+interface HistoricoDoraPersistido {
+  historico: MensagemChat[];
+  ultimasReceitasIds?: string[];
+}
+
+const ehMensagemChatValida = (item: unknown): item is MensagemChat => {
+  if (!item || typeof item !== 'object') return false;
+  const candidato = item as Partial<MensagemChat>;
+  return (
+    typeof candidato.id === 'string' &&
+    (candidato.autor === 'dora' || candidato.autor === 'usuario') &&
+    typeof candidato.horario === 'string' &&
+    typeof candidato.texto === 'string'
+  );
+};
+
 export default function DoraScreen() {
   const roteador = useRouter();
   const { theme, mode, fontScale } = useAppTheme();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const geracaoConversaRef = useRef(0);
   const contadorIdRef = useRef(1);
+  const interacaoLocalRef = useRef(false);
 
   const [lotesReais, setLotesReais] = useState<LoteEstoqueDora[]>([]);
   const [movimentacoesReais, setMovimentacoesReais] = useState<MovimentacaoEstoqueDora[]>([]);
@@ -48,6 +69,7 @@ export default function DoraScreen() {
   const [entradaTexto, setEntradaTexto] = useState('');
   const [perguntasRapidasAbertas, setPerguntasRapidasAbertas] = useState(false);
   const [modalSobreDoraVisivel, setModalSobreDoraVisivel] = useState(false);
+  const [historicoCarregado, setHistoricoCarregado] = useState(false);
   const [historico, setHistorico] = useState<MensagemChat[]>(() => [criarMensagemBoasVindas()]);
 
   const coresChat = useMemo(() => criarCoresChatDora(theme, mode), [theme, mode]);
@@ -120,6 +142,96 @@ export default function DoraScreen() {
   }, []);
 
   useEffect(() => {
+    let ativo = true;
+
+    const carregarHistoricoSalvo = async () => {
+      try {
+        const bruto = await AsyncStorage.getItem(CHAVE_HISTORICO_DORA);
+        if (!ativo || interacaoLocalRef.current || !bruto) return;
+
+        const parsed: unknown = JSON.parse(bruto);
+        const listaBruta = Array.isArray(parsed)
+          ? parsed
+          : parsed && typeof parsed === 'object' && Array.isArray((parsed as HistoricoDoraPersistido).historico)
+            ? (parsed as HistoricoDoraPersistido).historico
+            : [];
+
+        const mensagensValidas = listaBruta.filter(ehMensagemChatValida).slice(-LIMITE_MENSAGENS_SALVAS);
+        if (mensagensValidas.length === 0) return;
+
+        let maiorSufixo = contadorIdRef.current;
+        mensagensValidas.forEach((msg) => {
+          const match = msg.id.match(/(\d+)$/);
+          if (match) {
+            const num = Number(match[1]);
+            if (!isNaN(num) && num > maiorSufixo) {
+              maiorSufixo = num;
+            }
+          }
+        });
+        contadorIdRef.current = maiorSufixo;
+
+        const receitasBrutas =
+          parsed &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed) &&
+          Array.isArray((parsed as HistoricoDoraPersistido).ultimasReceitasIds)
+            ? (parsed as HistoricoDoraPersistido).ultimasReceitasIds!.filter(
+                (id): id is string => typeof id === 'string' && id.length > 0,
+              )
+            : [];
+
+        setHistorico(mensagensValidas);
+        if (receitasBrutas.length > 0) {
+          setUltimasReceitasIds(receitasBrutas.slice(-5));
+        }
+
+        if (mensagensValidas.length > 1) {
+          setTimeout(() => {
+            if (ativo) {
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }
+          }, 120);
+        }
+      } catch {
+        // Mantém conversa inicial se armazenamento local estiver inválido
+      } finally {
+        if (ativo) {
+          setHistoricoCarregado(true);
+        }
+      }
+    };
+
+    void carregarHistoricoSalvo();
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!historicoCarregado) return;
+
+    const somenteBoasVindas =
+      historico.length === 1 &&
+      historico[0].autor === 'dora' &&
+      historico[0].id.startsWith('msg-boas-vindas-') &&
+      ultimasReceitasIds.length === 0;
+
+    if (somenteBoasVindas) {
+      void AsyncStorage.removeItem(CHAVE_HISTORICO_DORA).catch(() => {});
+      return;
+    }
+
+    const payload: HistoricoDoraPersistido = {
+      historico: historico.slice(-LIMITE_MENSAGENS_SALVAS),
+      ultimasReceitasIds: ultimasReceitasIds.slice(-5),
+    };
+
+    void AsyncStorage.setItem(CHAVE_HISTORICO_DORA, JSON.stringify(payload)).catch(() => {});
+  }, [historico, ultimasReceitasIds, historicoCarregado]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       void sincronizarEstoqueEMMovimentacoes();
     }, 0);
@@ -133,6 +245,7 @@ export default function DoraScreen() {
   }, []);
 
   const limparConversa = useCallback(() => {
+    interacaoLocalRef.current = true;
     geracaoConversaRef.current += 1;
     contadorIdRef.current += 1;
     setHistorico([criarMensagemBoasVindas(String(contadorIdRef.current))]);
@@ -140,6 +253,7 @@ export default function DoraScreen() {
     setUltimasReceitasIds([]);
     setPerguntasRapidasAbertas(false);
     setProcessandoIa(false);
+    void AsyncStorage.removeItem(CHAVE_HISTORICO_DORA).catch(() => {});
     setTimeout(() => {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     }, 80);
@@ -150,13 +264,14 @@ export default function DoraScreen() {
       const perguntaFinal = (textoManual ?? entradaTexto).trim();
       if (!perguntaFinal || processandoIa) return;
 
+      interacaoLocalRef.current = true;
       const geracaoAtual = geracaoConversaRef.current;
       if (!textoManual) setEntradaTexto('');
       setPerguntasRapidasAbertas(false);
 
       contadorIdRef.current += 1;
       const msgUsuario: MensagemChat = {
-        id: `usr-${contadorIdRef.current}`,
+        id: `usr-${Date.now()}-${contadorIdRef.current}`,
         autor: 'usuario',
         horario: obterHorarioAtual(),
         texto: perguntaFinal,
@@ -193,7 +308,7 @@ export default function DoraScreen() {
         setHistorico((anterior) => [
           ...anterior,
           {
-            id: `dora-${contadorIdRef.current}`,
+            id: `dora-${Date.now()}-${contadorIdRef.current}`,
             autor: 'dora',
             horario: obterHorarioAtual(),
             texto: resposta.texto,
@@ -211,7 +326,7 @@ export default function DoraScreen() {
           setHistorico((anterior) => [
             ...anterior,
             {
-              id: `erro-${contadorIdRef.current}`,
+              id: `erro-${Date.now()}-${contadorIdRef.current}`,
               autor: 'dora',
               horario: obterHorarioAtual(),
               texto:
@@ -244,7 +359,7 @@ export default function DoraScreen() {
   }, []);
 
   return (
-    <SafeAreaView style={[estilosDora.tela, { backgroundColor: 'transparent' }]} edges={['top']}>
+    <SafeAreaView style={[estilosDora.tela, { backgroundColor: theme.background }]} edges={['top']}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

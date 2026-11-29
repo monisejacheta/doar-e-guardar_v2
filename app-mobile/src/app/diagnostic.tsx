@@ -102,7 +102,7 @@ export default function DiagnosticScreen() {
   ];
 
   return (
-    <SafeAreaView style={[estilosDiagnostic.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosDiagnostic.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={estilosDiagnostic.rolagem}>
         <TouchableOpacity
           accessible={true}

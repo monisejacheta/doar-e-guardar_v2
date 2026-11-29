@@ -54,7 +54,7 @@ export default function SettingsReasonsScreen() {
   }, [carregarMotivos]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: 110 }}
         refreshControl={

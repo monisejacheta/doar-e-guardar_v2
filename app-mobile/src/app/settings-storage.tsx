@@ -16,7 +16,14 @@ import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { estilosSettingsStorage } from '../styles/settings-storage.styles';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 import {
   LocalArmazenamento,
   atualizarPrateleiraAws,
@@ -73,6 +80,11 @@ export default function SettingsStorageScreen() {
   // Modal de Confirmação de Exclusão / Bloqueio por Ocupação
   const [alvoExclusao, setAlvoExclusao] = useState<LocalArmazenamento | null>(null);
   const [excluindo, setExcluindo] = useState(false);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const temaEscuro = mode === 'dark' || mode === 'high-contrast';
 
@@ -226,39 +238,60 @@ export default function SettingsStorageScreen() {
 
   const salvarNovaPrateleira = async () => {
     setErroFormulario(null);
+    const erros: ErroValidacaoCampo[] = [];
     const prateleirasValidas = sublocais.map((s) => s.trim()).filter(Boolean);
-    if (!nomeLocal.trim() || prateleirasValidas.length === 0) {
-      setErroFormulario(
-        'Preencha o nome do armário/geladeira e pelo menos uma prateleira ou gaveta.'
-      );
-      return;
+
+    if (!nomeLocal.trim()) {
+      erros.push({
+        campo: 'Nome do Armário ou Geladeira',
+        detalhe: 'Informe o nome do armário ou geladeira.',
+      });
+    }
+
+    if (prateleirasValidas.length === 0) {
+      erros.push({
+        campo: 'Prateleira ou Gaveta',
+        detalhe: 'Informe pelo menos uma prateleira ou gaveta.',
+      });
     }
 
     const descricoesNoFormulario: string[] = [];
-    for (const itemSublocal of prateleirasValidas) {
-      const validacao = validarDadosPrateleira({
-        nome_local: nomeLocal,
-        tipo_local: tipoLocal,
-        sublocal_compartimento: itemSublocal,
-        localizacao_ambiente: ambiente,
-      });
-      if (!validacao.valido) {
-        setErroFormulario(validacao.mensagem);
-        return;
+    if (nomeLocal.trim() && prateleirasValidas.length > 0) {
+      for (const itemSublocal of prateleirasValidas) {
+        const validacao = validarDadosPrateleira({
+          nome_local: nomeLocal,
+          tipo_local: tipoLocal,
+          sublocal_compartimento: itemSublocal,
+          localizacao_ambiente: ambiente,
+        });
+        if (!validacao.valido) {
+          erros.push({
+            campo: `Prateleira "${itemSublocal}"`,
+            detalhe: validacao.mensagem,
+          });
+          continue;
+        }
+        if (descricoesNoFormulario.some((d) => mesmaPrateleira(d, validacao.local_descricao))) {
+          erros.push({
+            campo: `Prateleira "${validacao.sublocal_compartimento}"`,
+            detalhe: 'Foi informada mais de uma vez neste formulário.',
+          });
+          continue;
+        }
+        if (locais.some((l) => mesmaPrateleira(l.local_descricao, validacao.local_descricao))) {
+          erros.push({
+            campo: `Prateleira "${validacao.local_descricao}"`,
+            detalhe: 'Já existe na lista de locais cadastrados.',
+          });
+          continue;
+        }
+        descricoesNoFormulario.push(validacao.local_descricao);
       }
-      if (descricoesNoFormulario.some((d) => mesmaPrateleira(d, validacao.local_descricao))) {
-        setErroFormulario(
-          `A prateleira "${validacao.sublocal_compartimento}" foi informada mais de uma vez neste formulário.`
-        );
-        return;
-      }
-      if (locais.some((l) => mesmaPrateleira(l.local_descricao, validacao.local_descricao))) {
-        setErroFormulario(
-          `A prateleira "${validacao.local_descricao}" já existe na lista de locais cadastrados.`
-        );
-        return;
-      }
-      descricoesNoFormulario.push(validacao.local_descricao);
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
+      return;
     }
 
     setSalvandoNovo(true);
@@ -323,31 +356,61 @@ export default function SettingsStorageScreen() {
     if (!localEditando || salvandoEdicao) return;
     setErroEdicao(null);
 
-    const validacao = validarDadosPrateleira({
-      nome_local: editNomeLocal,
-      tipo_local: editTipoLocal,
-      sublocal_compartimento: editSublocal,
-      localizacao_ambiente: editAmbiente,
-    });
-    if (!validacao.valido) {
-      setErroEdicao(validacao.mensagem);
+    const erros: ErroValidacaoCampo[] = [];
+    if (!editNomeLocal.trim()) {
+      erros.push({
+        campo: 'Nome do Armário ou Geladeira',
+        detalhe: 'Informe o nome do armário ou geladeira.',
+      });
+    }
+    if (!editSublocal.trim()) {
+      erros.push({
+        campo: 'Prateleira ou Gaveta',
+        detalhe: 'Informe a prateleira ou gaveta.',
+      });
+    }
+
+    let validacaoRes: ReturnType<typeof validarDadosPrateleira> | null = null;
+    if (editNomeLocal.trim() && editSublocal.trim()) {
+      validacaoRes = validarDadosPrateleira({
+        nome_local: editNomeLocal,
+        tipo_local: editTipoLocal,
+        sublocal_compartimento: editSublocal,
+        localizacao_ambiente: editAmbiente,
+      });
+      if (!validacaoRes.valido) {
+        erros.push({
+          campo: 'Dados da Prateleira',
+          detalhe: validacaoRes.mensagem,
+        });
+      } else {
+        const idsProprios = new Set(
+          [localEditando.id_local_armazenamento, ...(localEditando.ids_aws_vinculados || [])].map(
+            (id) => id.toLowerCase()
+          )
+        );
+        const duplicada = locais.some(
+          (l) =>
+            !idsProprios.has(l.id_local_armazenamento.toLowerCase()) &&
+            mesmaPrateleira(l.local_descricao, validacaoRes!.valido ? validacaoRes!.local_descricao : '')
+        );
+        if (duplicada) {
+          erros.push({
+            campo: 'Prateleira ou Gaveta',
+            detalhe: `Já existe outra prateleira cadastrada como "${validacaoRes.local_descricao}".`,
+          });
+        }
+      }
+    }
+
+    if (erros.length > 0 || !validacaoRes || !validacaoRes.valido) {
+      if (erros.length > 0) {
+        setModalValidacao(criarEstadoErroValidacao(erros));
+      }
       return;
     }
 
-    const idsProprios = new Set(
-      [localEditando.id_local_armazenamento, ...(localEditando.ids_aws_vinculados || [])].map(
-        (id) => id.toLowerCase()
-      )
-    );
-    const duplicada = locais.some(
-      (l) =>
-        !idsProprios.has(l.id_local_armazenamento.toLowerCase()) &&
-        mesmaPrateleira(l.local_descricao, validacao.local_descricao)
-    );
-    if (duplicada) {
-      setErroEdicao(`Já existe outra prateleira cadastrada como "${validacao.local_descricao}".`);
-      return;
-    }
+    const validacao = validacaoRes;
 
     setSalvandoEdicao(true);
     try {
@@ -493,7 +556,7 @@ export default function SettingsStorageScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilosSettingsStorage.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosSettingsStorage.container, { backgroundColor: theme.background }]}>
       <ScrollView
         ref={scrollViewRef}
         contentContainerStyle={estilosSettingsStorage.rolagem}
@@ -1227,6 +1290,10 @@ export default function SettingsStorageScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
           if (!salvandoEdicao) setLocalEditando(null);
         }}
       >
@@ -1253,7 +1320,10 @@ export default function SettingsStorageScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Fechar edição"
                 disabled={salvandoEdicao}
-                onPress={() => setLocalEditando(null)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setLocalEditando(null);
+                }}
                 style={estilosSettingsStorage.modalBotaoFechar}
               >
                 <Feather name="x" size={20} color={theme.subtext} />
@@ -1399,6 +1469,16 @@ export default function SettingsStorageScreen() {
               />
             </ScrollView>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 
@@ -1545,6 +1625,16 @@ export default function SettingsStorageScreen() {
           </View>
         </View>
       </Modal>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !localEditando}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

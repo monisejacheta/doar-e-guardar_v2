@@ -69,9 +69,11 @@ export const estilosAccessibility = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 10,
+    paddingHorizontal: 8,
   },
   textoBotaoEscala: {
     fontWeight: 'bold',
+    textAlign: 'center',
   },
   gradeModosVisuais: {
     gap: 10,
@@ -88,21 +90,5 @@ export const estilosAccessibility = StyleSheet.create({
   },
   textoModoVisual: {
     fontWeight: '700',
-  },
-  linhaSwitch: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 54,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-  },
-  infoSwitch: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  tituloSwitch: {
-    fontWeight: 'bold',
-    marginBottom: 2,
   },
 });

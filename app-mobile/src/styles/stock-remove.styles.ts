@@ -171,4 +171,47 @@ export const estilosStockRemove = StyleSheet.create({
   },
   textoAvisoPerda: { fontWeight: 'bold', marginBottom: 6, flexShrink: 1 },
   instrucaoPerda: { fontSize: 12, lineHeight: 18, marginBottom: 10, flexShrink: 1 },
+
+  // Modais de Aviso (FEFO e Validação)
+  avisoOverlaySobreposto: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    zIndex: 50,
+  },
+  avisoModalCard: {
+    maxWidth: 350,
+    padding: 20,
+    borderWidth: 2,
+  },
+  avisoHeader: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  avisoIconeCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  avisoTitulo: {
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  avisoMensagem: {
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 18,
+  },
+  avisoBotoesColuna: {
+    gap: 10,
+  },
 });

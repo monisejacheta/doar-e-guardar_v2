@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   Text,
@@ -15,7 +14,16 @@ import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { requisicaoApi } from '../services/api';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+  validarEmailFormato,
+} from '../utils/formValidation';
 
 interface UsuarioAws {
   id_usuario: string;
@@ -42,6 +50,12 @@ export default function SettingsUsersScreen() {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [nivel, setNivel] = useState('funcionario_operador');
+  const [usuarioParaRemover, setUsuarioParaRemover] = useState<UsuarioAws | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const carregarUsuarios = useCallback(async () => {
     try {
@@ -55,7 +69,13 @@ export default function SettingsUsersScreen() {
         setUsuarios([]);
       }
     } catch (err: any) {
-      Alert.alert('Erro ao carregar', err?.message || 'Não foi possível consultar a equipe na AWS.');
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro ao carregar',
+          err?.message || 'Não foi possível consultar a equipe na AWS.',
+          'erro'
+        )
+      );
     } finally {
       setCarregando(false);
       setAtualizando(false);
@@ -67,10 +87,39 @@ export default function SettingsUsersScreen() {
   }, [carregarUsuarios]);
 
   const cadastrarUsuario = async () => {
-    if (!nome.trim() || !email.trim()) {
-      Alert.alert('Campos obrigatórios', 'Informe o nome e o e-mail do membro da equipe.');
+    const erros: ErroValidacaoCampo[] = [];
+    const nomeLimpo = nome.trim();
+    const emailLimpo = email.trim();
+
+    if (!nomeLimpo) {
+      erros.push({
+        campo: 'Nome completo',
+        detalhe: 'Informe o nome completo do membro da equipe.',
+      });
+    } else if (nomeLimpo.length < 2) {
+      erros.push({
+        campo: 'Nome completo',
+        detalhe: 'Informe pelo menos 2 caracteres.',
+      });
+    }
+
+    if (!emailLimpo) {
+      erros.push({
+        campo: 'E-mail',
+        detalhe: 'Informe o e-mail do membro da equipe.',
+      });
+    } else if (!validarEmailFormato(emailLimpo)) {
+      erros.push({
+        campo: 'E-mail',
+        detalhe: 'Formato de e-mail inválido. Utilize o formato nome@dominio.com.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
+
     setSalvando(true);
     try {
       const resp: any = await requisicaoApi('/api/configuracoes', {
@@ -78,8 +127,8 @@ export default function SettingsUsersScreen() {
         dados: {
           modulo: 'configuracoes',
           acao: 'cadastrar_usuario',
-          nome_usuario: nome.trim(),
-          email_usuario: email.trim().toLowerCase(),
+          nome_usuario: nomeLimpo,
+          email_usuario: emailLimpo.toLowerCase(),
           nivel_acesso_permissao: nivel,
         },
       });
@@ -88,42 +137,58 @@ export default function SettingsUsersScreen() {
         setEmail('');
         await carregarUsuarios();
       } else {
-        Alert.alert('Aviso', resp?.mensagem || 'Não foi possível salvar o usuário.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Aviso',
+            resp?.mensagem || 'Não foi possível salvar o usuário.',
+            'aviso'
+          )
+        );
       }
     } catch (err: any) {
-      Alert.alert('Erro', err?.message || 'Falha ao cadastrar usuário na AWS.');
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro',
+          err?.message || 'Falha ao cadastrar usuário na AWS.',
+          'erro'
+        )
+      );
     } finally {
       setSalvando(false);
     }
   };
 
   const excluirUsuario = (item: UsuarioAws) => {
-    Alert.alert('Remover Membro', `Deseja remover "${item.nome_usuario}" da equipe na AWS?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Remover',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await requisicaoApi('/api/configuracoes', {
-              metodo: 'POST',
-              dados: {
-                modulo: 'configuracoes',
-                acao: 'excluir_usuario',
-                id_usuario: item.id_usuario,
-              },
-            });
-            await carregarUsuarios();
-          } catch (err: any) {
-            Alert.alert('Erro', err?.message || 'Não foi possível remover o usuário.');
-          }
+    setUsuarioParaRemover(item);
+  };
+
+  const confirmarExclusaoUsuario = async () => {
+    if (!usuarioParaRemover) return;
+    const item = usuarioParaRemover;
+    setUsuarioParaRemover(null);
+    try {
+      await requisicaoApi('/api/configuracoes', {
+        metodo: 'POST',
+        dados: {
+          modulo: 'configuracoes',
+          acao: 'excluir_usuario',
+          id_usuario: item.id_usuario,
         },
-      },
-    ]);
+      });
+      await carregarUsuarios();
+    } catch (err: any) {
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro',
+          err?.message || 'Não foi possível remover o usuário.',
+          'erro'
+        )
+      );
+    }
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: 110 }}
         refreshControl={
@@ -170,9 +235,9 @@ export default function SettingsUsersScreen() {
           <Text style={{ fontWeight: '700', color: theme.text, marginBottom: 10, fontSize: 14 * fontScale }}>
             Novo Membro da Equipe
           </Text>
-          <AppInput rotulo="Nome completo" placeholder="Ex: Ana Paula" value={nome} onChangeText={setNome} />
+          <AppInput rotulo="Nome completo *" placeholder="Ex: Ana Paula" value={nome} onChangeText={setNome} />
           <AppInput
-            rotulo="E-mail"
+            rotulo="E-mail *"
             placeholder="ana@casadacrianca.org.br"
             value={email}
             onChangeText={setEmail}
@@ -258,6 +323,32 @@ export default function SettingsUsersScreen() {
           ))
         )}
       </ScrollView>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
+
+      <ValidationAlertModal
+        visible={Boolean(usuarioParaRemover)}
+        tipo="aviso"
+        titulo="Remover Membro"
+        mensagem={`Deseja remover "${usuarioParaRemover?.nome_usuario || ''}" da equipe na AWS?`}
+        botaoTexto="Cancelar"
+        onClose={() => setUsuarioParaRemover(null)}
+        acaoSecundaria={{
+          texto: 'Remover',
+          variant: 'danger',
+          onPress: () => {
+            void confirmarExclusaoUsuario();
+          },
+        }}
+      />
     </SafeAreaView>
   );
 }

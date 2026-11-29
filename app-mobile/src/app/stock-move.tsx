@@ -21,6 +21,14 @@ import { useAppTheme } from '../context/ThemeContext';
 import { AppNumericInput } from '../components/common/AppNumericInput';
 import { AppButton } from '../components/common/AppButton';
 import { ProductDetailModal } from '../components/common/ProductDetailModal';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 import { estilosStockMove } from '../styles/stock-move.styles';
 import { requisicaoApi } from '../services/api';
 import { resolverFotoProduto } from '../utils/imageUtils';
@@ -100,18 +108,17 @@ export default function StockMoveScreen() {
   // Estados do Formulário de Transferência
   const [quantidadeMover, setQuantidadeMover] = useState('');
   const [prateleiraDestino, setPrateleiraDestino] = useState<LocalArmazenamento | null>(null);
-  const [erroFormularioMover, setErroFormularioMover] = useState<string | null>(null);
   const [processandoMovimentacao, setProcessandoMovimentacao] = useState(false);
 
   // Modais Customizados (substituem Alert.alert para funcionamento em Web, Android e iOS)
   const [modalPerguntaDivisao, setModalPerguntaDivisao] = useState(false);
   const [modalSucessoVisivel, setModalSucessoVisivel] = useState(false);
   const [resumoMovimentacao, setResumoMovimentacao] = useState<ResumoMovimentacao | null>(null);
-  const [modalAvisoGenerico, setModalAvisoGenerico] = useState<{
-    visivel: boolean;
-    titulo: string;
-    mensagem: string;
-  }>({ visivel: false, titulo: '', mensagem: '' });
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const corAzulPrincipal = '#2563EB';
   const corAzulFundo = '#EFF6FF';
@@ -156,11 +163,13 @@ export default function StockMoveScreen() {
       setDiscrepanciasDetectadas(reconciliacao.discrepanciasCorrigidas);
       setLotesRaw(lotesProcessados);
     } catch {
-      setModalAvisoGenerico({
-        visivel: true,
-        titulo: 'Erro de Conexão',
-        mensagem: 'Não conseguimos carregar o estoque e as prateleiras agora. Verifique sua internet.',
-      });
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro de Conexão',
+          'Não conseguimos carregar o estoque e as prateleiras agora. Verifique sua internet.',
+          'erro'
+        )
+      );
     } finally {
       setCarregando(false);
       setRecarregando(false);
@@ -228,7 +237,7 @@ export default function StockMoveScreen() {
     setLoteSelecionado(lote);
     setQuantidadeMover(String(lote.quantidade_atual_pacote));
     setPrateleiraDestino(null);
-    setErroFormularioMover(null);
+    fecharModalValidacao();
     setModalLotesVisivel(false);
     setModalMoverVisivel(true);
   };
@@ -237,11 +246,13 @@ export default function StockMoveScreen() {
     if (!permissaoCamera?.granted) {
       const permissao = await solicitarPermissaoCamera();
       if (!permissao.granted) {
-        setModalAvisoGenerico({
-          visivel: true,
-          titulo: 'Permissão de Câmera Necessária',
-          mensagem: 'Autorize o uso da câmera para localizar o produto rapidamente pelo código de barras.',
-        });
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Permissão de Câmera Necessária',
+            'Autorize o uso da câmera para localizar o produto rapidamente pelo código de barras.',
+            'aviso'
+          )
+        );
         return;
       }
     }
@@ -266,11 +277,13 @@ export default function StockMoveScreen() {
       setProdutoSelecionado(encontrado);
       setModalLotesVisivel(true);
     } else {
-      setModalAvisoGenerico({
-        visivel: true,
-        titulo: 'Produto Não Encontrado',
-        mensagem: `Não encontramos nenhum lote ativo com o código ${eanLido} para mudar de lugar.`,
-      });
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Produto Não Encontrado',
+          `Não encontramos nenhum lote ativo com o código ${eanLido} para mudar de lugar.`,
+          'aviso'
+        )
+      );
     }
   };
 
@@ -282,31 +295,38 @@ export default function StockMoveScreen() {
 
   const validarEIniciarTransferencia = () => {
     if (!loteSelecionado) return;
-    setErroFormularioMover(null);
+    const erros: ErroValidacaoCampo[] = [];
 
-    if (!quantidadeMover || isNaN(qtdNumerica) || qtdNumerica <= 0) {
-      setErroFormularioMover('Informe uma quantidade válida maior que zero para transferir.');
-      return;
-    }
-
-    if (qtdNumerica > loteSelecionado.quantidade_atual_pacote) {
-      setErroFormularioMover(
-        `Saldo insuficiente: o lote possui apenas ${loteSelecionado.quantidade_atual_pacote} pacote(s) em "${loteSelecionado.local_descricao}".`
-      );
-      return;
+    if (!quantidadeMover.trim() || isNaN(qtdNumerica) || qtdNumerica <= 0) {
+      erros.push({
+        campo: 'Quantidade a transferir',
+        detalhe: 'Informe uma quantidade válida maior que zero para transferir.',
+      });
+    } else if (qtdNumerica > loteSelecionado.quantidade_atual_pacote) {
+      erros.push({
+        campo: 'Quantidade a transferir',
+        detalhe: `Saldo insuficiente: o lote possui apenas ${loteSelecionado.quantidade_atual_pacote} pacote(s) em "${loteSelecionado.local_descricao}".`,
+      });
     }
 
     if (!prateleiraDestino) {
-      setErroFormularioMover('Selecione uma das prateleiras abaixo como destino da transferência.');
+      erros.push({
+        campo: 'Prateleira de destino',
+        detalhe: 'Selecione uma das prateleiras disponíveis para a transferência.',
+      });
+    } else if (mesmaPrateleira(prateleiraDestino.local_descricao, loteSelecionado.local_descricao)) {
+      erros.push({
+        campo: 'Prateleira de destino',
+        detalhe: `Este lote já está alocado em "${prateleiraDestino.local_descricao}". Escolha uma prateleira diferente.`,
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
-    if (mesmaPrateleira(prateleiraDestino.local_descricao, loteSelecionado.local_descricao)) {
-      setErroFormularioMover(
-        `Este lote já está alocado em "${prateleiraDestino.local_descricao}". Escolha uma prateleira de destino diferente.`
-      );
-      return;
-    }
+    if (!prateleiraDestino) return;
 
     if (vaiDividirLote) {
       setModalMoverVisivel(false);
@@ -321,7 +341,7 @@ export default function StockMoveScreen() {
 
     setModalPerguntaDivisao(false);
     setProcessandoMovimentacao(true);
-    setErroFormularioMover(null);
+    fecharModalValidacao();
 
     const usuarioResponsavel = auth.currentUser?.email || 'Operador Mobile';
     const localCanonicoDestino = resolverPrateleiraPorDescricaoOuId(
@@ -399,11 +419,13 @@ export default function StockMoveScreen() {
       setModalSucessoVisivel(true);
     } catch (erro: any) {
       setModalMoverVisivel(false);
-      setModalAvisoGenerico({
-        visivel: true,
-        titulo: 'Não foi possível mover',
-        mensagem: erro?.message || 'Não conseguimos concluir a mudança de prateleira agora.',
-      });
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Não foi possível mover',
+          erro?.message || 'Não conseguimos concluir a mudança de prateleira agora.',
+          'erro'
+        )
+      );
     } finally {
       setProcessandoMovimentacao(false);
     }
@@ -414,7 +436,7 @@ export default function StockMoveScreen() {
     setLoteSelecionado(null);
     setProdutoSelecionado(null);
     setPrateleiraDestino(null);
-    setErroFormularioMover(null);
+    fecharModalValidacao();
     carregarEstoqueEPrateleiras(true);
   };
 
@@ -425,7 +447,7 @@ export default function StockMoveScreen() {
   const larguraCardGrid = Math.floor((larguraDisponivel - espacoEntreCards * (numColunas - 1)) / numColunas);
 
   return (
-    <SafeAreaView style={[estilosStockMove.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosStockMove.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosStockMove.rolagem}
         keyboardShouldPersistTaps="handled"
@@ -838,7 +860,13 @@ export default function StockMoveScreen() {
         visible={modalMoverVisivel}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => setModalMoverVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalMoverVisivel(false);
+        }}
       >
         <View style={estilosStockMove.modalOverlay}>
           <View style={[estilosStockMove.modalCard, { borderColor: corAzulPrincipal, borderWidth: 2 }]}>
@@ -847,7 +875,12 @@ export default function StockMoveScreen() {
                 <Text style={{ fontWeight: '800', fontSize: 16 * fontScale, color: corAzulPrincipal }}>
                   Mudar de Prateleira
                 </Text>
-                <TouchableOpacity onPress={() => setModalMoverVisivel(false)}>
+                <TouchableOpacity
+                  onPress={() => {
+                    fecharModalValidacao();
+                    setModalMoverVisivel(false);
+                  }}
+                >
                   <Feather name="x" size={20} color="#64748B" />
                 </TouchableOpacity>
               </View>
@@ -882,10 +915,7 @@ export default function StockMoveScreen() {
                   min={0}
                   max={Number(loteSelecionado?.quantidade_atual_pacote) || undefined}
                   value={quantidadeMover}
-                  onChangeText={(val) => {
-                    setQuantidadeMover(val);
-                    if (erroFormularioMover) setErroFormularioMover(null);
-                  }}
+                  onChangeText={setQuantidadeMover}
                 />
 
                 {vaiDividirLote && (
@@ -946,10 +976,7 @@ export default function StockMoveScreen() {
                         accessible={true}
                         accessibilityRole="button"
                         accessibilityState={{ selected: selecionado, disabled: isLocalAtual }}
-                        onPress={() => {
-                          setPrateleiraDestino(loc);
-                          if (erroFormularioMover) setErroFormularioMover(null);
-                        }}
+                        onPress={() => setPrateleiraDestino(loc)}
                         style={[
                           estilosStockMove.chipOpcao,
                           {
@@ -1021,27 +1048,6 @@ export default function StockMoveScreen() {
                   })}
                 </View>
 
-                {erroFormularioMover && (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      backgroundColor: '#FEF2F2',
-                      borderColor: '#FECACA',
-                      borderWidth: 1,
-                      borderRadius: 10,
-                      padding: 10,
-                      marginTop: 4,
-                      gap: 8,
-                    }}
-                  >
-                    <Feather name="alert-circle" size={16} color="#DC2626" />
-                    <Text style={{ flex: 1, color: '#991B1B', fontSize: 11.5 * fontScale, fontWeight: '600' }}>
-                      {erroFormularioMover}
-                    </Text>
-                  </View>
-                )}
-
                 <View style={{ marginTop: 16 }}>
                   {processandoMovimentacao ? (
                     <ActivityIndicator size="large" color={corAzulPrincipal} />
@@ -1057,6 +1063,16 @@ export default function StockMoveScreen() {
               </ScrollView>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 
@@ -1246,44 +1262,15 @@ export default function StockMoveScreen() {
       </Modal>
 
       {/* MODAL 5: AVISO DE ERRO OU VALIDAÇÃO */}
-      <Modal
-        visible={modalAvisoGenerico.visivel}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setModalAvisoGenerico({ ...modalAvisoGenerico, visivel: false })}
-      >
-        <View style={[estilosStockMove.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
-          <View
-            style={[
-              estilosStockMove.modalCard,
-              { padding: 20, borderColor: '#EF4444', borderWidth: 2, maxWidth: 340 },
-            ]}
-          >
-            <View style={{ alignItems: 'center', marginBottom: 12 }}>
-              <Feather name="alert-circle" size={32} color="#EF4444" style={{ marginBottom: 6 }} />
-              <Text style={{ fontWeight: '800', fontSize: 15 * fontScale, color: '#B91C1C', textAlign: 'center' }}>
-                {modalAvisoGenerico.titulo}
-              </Text>
-            </View>
-            <Text
-              style={{
-                color: theme.text,
-                fontSize: 12.5 * fontScale,
-                textAlign: 'center',
-                marginBottom: 16,
-              }}
-            >
-              {modalAvisoGenerico.mensagem}
-            </Text>
-            <AppButton
-              title="Entendi"
-              variant="primary"
-              onPress={() => setModalAvisoGenerico({ ...modalAvisoGenerico, visivel: false })}
-              style={{ backgroundColor: '#EF4444' }}
-            />
-          </View>
-        </View>
-      </Modal>
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalMoverVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

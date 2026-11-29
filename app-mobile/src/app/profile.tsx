@@ -64,7 +64,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilos.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilos.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilos.scroll}
         keyboardShouldPersistTaps="handled"

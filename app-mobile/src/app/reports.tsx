@@ -6,8 +6,10 @@ import {
   SafeAreaView,
   ScrollView,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, G } from 'react-native-svg';
 import { useAppTheme } from '../context/ThemeContext';
@@ -33,6 +35,7 @@ const PALETA_PROPORCAO = [
 ];
 
 export default function ReportsScreen() {
+  const roteador = useRouter();
   const { theme, tokens, fontScale } = useAppTheme();
   const [itensProporcao, setItensProporcao] = useState<ItemProporcao[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -113,7 +116,7 @@ export default function ReportsScreen() {
   }, [itensProporcao, totalGeral, circunferencia]);
 
   return (
-    <SafeAreaView style={[estilosRelatorios.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosRelatorios.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosRelatorios.conteudoScroll}
         refreshControl={
@@ -128,6 +131,24 @@ export default function ReportsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        <TouchableOpacity
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel="Voltar para a página anterior"
+          onPress={() => (roteador.canGoBack() ? roteador.back() : roteador.replace('/home'))}
+          style={estilosRelatorios.botaoVoltar}
+        >
+          <Feather name="arrow-left" size={22} color={theme.primary} />
+          <Text
+            style={[
+              estilosRelatorios.textoBotaoVoltar,
+              { color: theme.primary, fontSize: 15 * fontScale },
+            ]}
+          >
+            Voltar
+          </Text>
+        </TouchableOpacity>
+
         <View style={estilosRelatorios.cabecalho}>
           <Text
             style={[
@@ -192,7 +213,7 @@ export default function ReportsScreen() {
             <>
               <View style={estilosRelatorios.donutContainer}>
                 <Svg width={tamanhoSvg} height={tamanhoSvg} viewBox={`0 0 ${tamanhoSvg} ${tamanhoSvg}`}>
-                  <G rotation="-90" origin={`${tamanhoSvg / 2}, ${tamanhoSvg / 2}`}>
+                  <G transform={`rotate(-90 ${tamanhoSvg / 2} ${tamanhoSvg / 2})`}>
                     <Circle
                       cx={tamanhoSvg / 2}
                       cy={tamanhoSvg / 2}

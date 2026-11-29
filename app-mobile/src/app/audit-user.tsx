@@ -6,6 +6,24 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { requisicaoApi } from '../services/api';
+import { estilosAuditUser } from '../styles/audit-user.styles';
+
+const formatarDataHoraBr = (dataIso?: string): string => {
+  if (!dataIso) return 'Sem registro';
+  const limpa = String(dataIso).trim();
+  if (!limpa) return 'Sem registro';
+
+  const dt = new Date(limpa);
+  if (!isNaN(dt.getTime())) {
+    const d = String(dt.getDate()).padStart(2, '0');
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const a = dt.getFullYear();
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const mm = String(dt.getMinutes()).padStart(2, '0');
+    return `${d}/${m}/${a} • ${hh}:${mm}`;
+  }
+  return limpa;
+};
 
 export default function AuditUserScreen() {
   const roteador = useRouter();
@@ -44,58 +62,143 @@ export default function AuditUserScreen() {
   }, [movimentacoes]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }}>
+    <SafeAreaView style={[estilosAuditUser.container, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={estilosAuditUser.rolagem} showsVerticalScrollIndicator={false}>
         <TouchableOpacity
           accessible={true}
           accessibilityRole="button"
+          accessibilityLabel="Voltar"
           onPress={() => roteador.back()}
-          style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}
+          style={estilosAuditUser.botaoVoltar}
         >
           <Feather name="arrow-left" size={22} color={theme.primary} />
-          <Text style={{ color: theme.primary, fontWeight: '700', marginLeft: 8, fontSize: 15 * fontScale }}>Voltar</Text>
+          <Text
+            style={[
+              estilosAuditUser.textoBotaoVoltar,
+              {
+                color: theme.primary,
+                fontSize: 15 * fontScale,
+                lineHeight: Math.round(15 * fontScale * 1.3),
+              },
+            ]}
+          >
+            Voltar
+          </Text>
         </TouchableOpacity>
 
-        <Text style={{ fontWeight: '800', color: theme.primary, fontSize: tokens.typography.fontSize.xl * fontScale }}>
-          Histórico por Pessoa
-        </Text>
-        <Text style={{ color: theme.subtext, fontSize: tokens.typography.fontSize.sm * fontScale, marginTop: 4, marginBottom: 16 }}>
-          Veja quem registrou as entradas, saídas e mudanças de prateleira na despensa.
-        </Text>
+        <View style={estilosAuditUser.cabecalho}>
+          <Text
+            style={[
+              estilosAuditUser.titulo,
+              {
+                color: theme.primary,
+                fontSize: tokens.typography.fontSize.xl * fontScale,
+                lineHeight: Math.round(tokens.typography.fontSize.xl * fontScale * 1.25),
+              },
+            ]}
+          >
+            Histórico por Pessoa
+          </Text>
+          <Text
+            style={[
+              estilosAuditUser.subtitulo,
+              {
+                color: theme.subtext,
+                fontSize: tokens.typography.fontSize.sm * fontScale,
+                lineHeight: Math.round(tokens.typography.fontSize.sm * fontScale * 1.4),
+              },
+            ]}
+          >
+            Veja quem registrou as entradas, saídas e mudanças de prateleira na despensa.
+          </Text>
+        </View>
 
         {carregando ? (
-          <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 24 }} />
+          <ActivityIndicator size="large" color={theme.primary} style={estilosAuditUser.loading} />
         ) : porOperador.length === 0 ? (
-          <Text style={{ color: theme.subtext, textAlign: 'center', marginTop: 24 }}>
-            Nenhuma atividade registrada no histórico ainda.
-          </Text>
+          <View
+            style={[
+              estilosAuditUser.emptyBox,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <Feather name="users" size={28} color={theme.subtext} />
+            <Text
+              style={[
+                estilosAuditUser.emptyTexto,
+                {
+                  color: theme.subtext,
+                  fontSize: 13.5 * fontScale,
+                  lineHeight: Math.round(13.5 * fontScale * 1.4),
+                },
+              ]}
+            >
+              Nenhuma atividade registrada no histórico ainda.
+            </Text>
+          </View>
         ) : (
-          <View style={{ gap: 12 }}>
+          <View style={estilosAuditUser.listaUsuarios}>
             {porOperador.map((op) => (
               <View
                 key={op.usuario}
-                style={{
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  borderWidth: 1.5,
-                  borderRadius: 14,
-                  padding: 16,
-                }}
+                style={[
+                  estilosAuditUser.cardUsuario,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, flexShrink: 1 }}>
-                    <Feather name="user-check" size={20} color={theme.primary} />
-                    <Text style={{ fontWeight: '800', color: theme.text, fontSize: 14 * fontScale, flex: 1, flexShrink: 1 }}>
+                <View style={estilosAuditUser.linhaUsuario}>
+                  <View style={[estilosAuditUser.iconeUsuarioBox, { backgroundColor: `${theme.primary}14` }]}>
+                    <Feather name="user-check" size={18} color={theme.primary} />
+                  </View>
+                  <View style={estilosAuditUser.nomeUsuarioWrapper}>
+                    <Text
+                      style={[
+                        estilosAuditUser.nomeUsuario,
+                        {
+                          color: theme.text,
+                          fontSize: 14 * fontScale,
+                          lineHeight: Math.round(14 * fontScale * 1.35),
+                        },
+                      ]}
+                    >
                       {op.usuario}
                     </Text>
                   </View>
-                  <Text style={{ fontWeight: '800', color: theme.secondary, fontSize: 12 * fontScale }}>
-                    {op.totalOperacoes} ação(ões)
+                </View>
+
+                <View style={estilosAuditUser.linhaMovimentacoes}>
+                  <View style={[estilosAuditUser.badgeMovimentacoes, { backgroundColor: `${theme.secondary}18` }]}>
+                    <Feather name="activity" size={14} color={theme.secondary} />
+                    <Text
+                      style={[
+                        estilosAuditUser.textoMovimentacoes,
+                        {
+                          color: theme.secondary,
+                          fontSize: 12.5 * fontScale,
+                          lineHeight: Math.round(12.5 * fontScale * 1.3),
+                        },
+                      ]}
+                    >
+                      {op.totalOperacoes} {op.totalOperacoes === 1 ? 'movimentação' : 'movimentações'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={[estilosAuditUser.linhaAtividade, { borderTopColor: theme.border }]}>
+                  <Feather name="clock" size={13} color={theme.subtext} />
+                  <Text
+                    style={[
+                      estilosAuditUser.textoUltimaAtividade,
+                      {
+                        color: theme.subtext,
+                        fontSize: 11.5 * fontScale,
+                        lineHeight: Math.round(11.5 * fontScale * 1.35),
+                      },
+                    ]}
+                  >
+                    Última atividade: {formatarDataHoraBr(op.ultimaData)}
                   </Text>
                 </View>
-                <Text style={{ color: theme.subtext, fontSize: 11 * fontScale, marginTop: 6 }}>
-                  Última atividade: {(op.ultimaData || '').replace('T', ' ')}
-                </Text>
               </View>
             ))}
           </View>

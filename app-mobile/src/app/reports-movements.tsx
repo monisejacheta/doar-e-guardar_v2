@@ -253,7 +253,7 @@ export default function ReportsMovementsScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilosReportsMove.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosReportsMove.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosReportsMove.rolagem}
         keyboardShouldPersistTaps="handled"

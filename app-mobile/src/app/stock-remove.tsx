@@ -9,7 +9,6 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
-  Alert,
   RefreshControl,
   StyleSheet,
   Platform,
@@ -29,6 +28,14 @@ import { AppInput } from '../components/common/AppInput';
 import { AppNumericInput } from '../components/common/AppNumericInput';
 import { AppButton } from '../components/common/AppButton';
 import { ProductDetailModal } from '../components/common/ProductDetailModal';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 
 interface LoteItem {
   id_lote_produto: string;
@@ -79,6 +86,21 @@ export default function StockRemoveScreen() {
   const [loteSelecionado, setLoteSelecionado] = useState<LoteItem | null>(null);
   const [modalSaidaVisivel, setModalSaidaVisivel] = useState(false);
 
+  // Modais de Aviso (FEFO e Validação)
+  const [modalAvisoFefoVisivel, setModalAvisoFefoVisivel] = useState(false);
+  const [lotePendenteFefo, setLotePendenteFefo] = useState<LoteItem | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const exibirModalAviso = (titulo: string, mensagem: string) => {
+    setModalValidacao(criarEstadoAvisoModal(titulo, mensagem, 'erro'));
+  };
+
+  const fecharModalAviso = () => {
+    setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
+  };
+
   // Modal de Sucesso Visual
   const [modalSucessoVisivel, setModalSucessoVisivel] = useState(false);
   const [resumoBaixa, setResumoBaixa] = useState<{ qtd: number; saldoNovo: number; motivo: string } | null>(null);
@@ -101,11 +123,14 @@ export default function StockRemoveScreen() {
   // Converte data para timestamp para a rigorosa ordenação FEFO
   const converterDataParaMs = (dataStr: string) => {
     if (!dataStr) return 9999999999999;
+    let ms: number;
     if (dataStr.includes('/')) {
       const [d, m, y] = dataStr.split('/');
-      return new Date(`${y}-${m}-${d}T00:00:00`).getTime();
+      ms = new Date(`${y}-${m}-${d}T00:00:00`).getTime();
+    } else {
+      ms = new Date(`${dataStr}T00:00:00`).getTime();
     }
-    return new Date(`${dataStr}T00:00:00`).getTime();
+    return isNaN(ms) ? 9999999999999 : ms;
   };
 
   const carregarEstoque = useCallback(async () => {
@@ -129,7 +154,10 @@ export default function StockRemoveScreen() {
         setLotesRaw([]);
       }
     } catch (erro: any) {
-      Alert.alert('Erro de Conexão', erro?.message || 'Não conseguimos carregar os alimentos do estoque agora.');
+      exibirModalAviso(
+        'Erro de Conexão',
+        erro?.message || 'Não conseguimos carregar os alimentos do estoque agora.'
+      );
     } finally {
       setCarregando(false);
       setRecarregando(false);
@@ -192,14 +220,17 @@ export default function StockRemoveScreen() {
       if (!permissaoCamera?.granted) {
         const resp = await solicitarPermissaoCamera();
         if (!resp.granted) {
-          Alert.alert('Permissão Necessária', 'Autorize o uso da câmera para escanear o código de barras do produto.');
+          exibirModalAviso(
+            'Permissão Necessária',
+            'Autorize o uso da câmera para escanear o código de barras do produto.'
+          );
           return;
         }
       }
       leituraProcessadaRef.current = false;
       setModalCameraVisivel(true);
     } catch {
-      Alert.alert('Erro', 'Não foi possível acessar a câmera.');
+      exibirModalAviso('Erro', 'Não foi possível acessar a câmera.');
     }
   };
 
@@ -226,7 +257,7 @@ export default function StockRemoveScreen() {
       setProdutoSelecionado(encontrado);
       setModalLotesVisivel(true);
     } else {
-      Alert.alert(
+      exibirModalAviso(
         'Código Identificado',
         `O código ${eanLido} foi colocado na busca para você.`
       );
@@ -262,19 +293,32 @@ export default function StockRemoveScreen() {
   const handleSelecionarLote = (lote: LoteItem) => {
     if (!produtoSelecionado) return;
 
-    // O array está ordenado FEFO, então o índice 0 é sempre o mais urgente
+    // O array está ordenado FEFO, então o índice 0 é sempre o mais prioritário
     const loteMaisProximo = produtoSelecionado.lotes[0];
+    const ehLoteNaoPrioritario =
+      produtoSelecionado.lotes.length > 1 &&
+      lote.id_lote_produto !== loteMaisProximo.id_lote_produto;
 
-    if (lote.id_lote_produto !== loteMaisProximo.id_lote_produto && lote.data_ms > loteMaisProximo.data_ms) {
-      Alert.alert(
-        'Atenção à Validade',
-        `Temos outro lote que vence antes (${loteMaisProximo.data_validade_lote}) e seria bom usar primeiro.\n\nQuer retirar este lote mesmo assim?`,
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          { text: 'Continuar', onPress: () => abrirFormularioSaida(lote) },
-        ]
-      );
+    if (ehLoteNaoPrioritario) {
+      setLotePendenteFefo(lote);
+      setModalLotesVisivel(false);
+      setModalAvisoFefoVisivel(true);
     } else {
+      abrirFormularioSaida(lote);
+    }
+  };
+
+  const cancelarAvisoFefo = () => {
+    setModalAvisoFefoVisivel(false);
+    setLotePendenteFefo(null);
+    setModalLotesVisivel(true);
+  };
+
+  const confirmarLoteNaoFefo = () => {
+    const lote = lotePendenteFefo;
+    setModalAvisoFefoVisivel(false);
+    setLotePendenteFefo(null);
+    if (lote) {
       abrirFormularioSaida(lote);
     }
   };
@@ -292,37 +336,43 @@ export default function StockRemoveScreen() {
   const confirmarBaixa = async () => {
     if (!loteSelecionado) return;
 
+    const erros: ErroValidacaoCampo[] = [];
     const qtd = Number(quantidadeSaida);
+    const qtdInvalida = !quantidadeSaida.trim() || isNaN(qtd) || qtd <= 0;
+    const observacoesVazias = !justificativa.trim();
 
-    if (!quantidadeSaida || isNaN(qtd) || qtd <= 0) {
-      Alert.alert('Quantidade Inválida', 'Informe quantos pacotes deseja retirar.');
-      return;
+    if (qtdInvalida) {
+      erros.push({
+        campo: 'Quantidade a retirar',
+        detalhe: 'Não é possível retirar 0 pacotes. Informe uma quantidade maior que zero.',
+      });
+    } else if (qtd > loteSelecionado.quantidade_atual_pacote) {
+      erros.push({
+        campo: 'Quantidade a retirar',
+        detalhe: `Você informou ${qtd} pacotes, mas este lote possui apenas ${loteSelecionado.quantidade_atual_pacote} disponível(is).`,
+      });
     }
 
-    if (qtd > loteSelecionado.quantidade_atual_pacote) {
-      Alert.alert(
-        'Quantidade Maior que o Disponível',
-        `Você tentou retirar ${qtd} pacotes, mas este lote tem apenas ${loteSelecionado.quantidade_atual_pacote}.`
-      );
-      return;
+    if (observacoesVazias) {
+      erros.push({
+        campo: 'Observações',
+        detalhe: exigeTravaSeguranca
+          ? 'Informe o que aconteceu com o produto (ex: venceu ou embalagem rasgada).'
+          : 'Preencha o campo Observações antes de confirmar a retirada.',
+      });
     }
 
     // Trava de segurança obrigatória: exigida exclusivamente para "perda de produto"
-    if (exigeTravaSeguranca) {
-      if (palavraTravaPerda.trim() !== 'PERDA') {
-        Alert.alert(
-          'Trava de Segurança Obrigatória',
-          'Para autorizar o descarte por perda de produto, digite exatamente a palavra "PERDA" em letras maiúsculas.'
-        );
-        return;
-      }
-      if (!justificativa.trim()) {
-        Alert.alert(
-          'Motivo Obrigatório',
-          'Por favor, conte rapidinho o que aconteceu com o produto (ex: venceu ou rasgou).'
-        );
-        return;
-      }
+    if (exigeTravaSeguranca && palavraTravaPerda.trim() !== 'PERDA') {
+      erros.push({
+        campo: 'Trava de Segurança',
+        detalhe: 'Para autorizar o descarte por perda de produto, digite exatamente "PERDA" em letras maiúsculas.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
+      return;
     }
 
     const usuarioResponsavel =
@@ -355,10 +405,10 @@ export default function StockRemoveScreen() {
         setModalSaidaVisivel(false);
         setModalSucessoVisivel(true);
       } else {
-        Alert.alert('Não foi possível concluir', resposta?.mensagem || 'Não conseguimos salvar a saída agora.');
+        exibirModalAviso('Não foi possível concluir', resposta?.mensagem || 'Não conseguimos salvar a saída agora.');
       }
     } catch (erro: any) {
-      Alert.alert('Erro de Conexão', erro.message || 'Verifique sua internet e tente de novo.');
+      exibirModalAviso('Erro de Conexão', erro.message || 'Verifique sua internet e tente de novo.');
     } finally {
       setProcessandoBaixa(false);
     }
@@ -374,7 +424,7 @@ export default function StockRemoveScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilosStockRemove.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosStockRemove.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosStockRemove.rolagem}
         keyboardShouldPersistTaps="handled"
@@ -585,7 +635,13 @@ export default function StockRemoveScreen() {
         visible={modalLeituraManualVisivel}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setModalLeituraManualVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalAviso();
+            return;
+          }
+          setModalLeituraManualVisivel(false);
+        }}
       >
         <View style={estilosStockRemove.modalOverlay}>
           <View style={[estilosStockRemove.modalCard, { padding: 20 }]}>
@@ -614,7 +670,10 @@ export default function StockRemoveScreen() {
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
-                onPress={() => setModalLeituraManualVisivel(false)}
+                onPress={() => {
+                  fecharModalAviso();
+                  setModalLeituraManualVisivel(false);
+                }}
                 style={{ flex: 1, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
               >
                 <Text style={{ color: theme.subtext, fontWeight: '600' }}>Cancelar</Text>
@@ -622,7 +681,14 @@ export default function StockRemoveScreen() {
               <TouchableOpacity
                 onPress={() => {
                   if (!codigoDigitadoManual.trim()) {
-                    Alert.alert('Atenção', 'Informe o código de barras para continuar.');
+                    setModalValidacao(
+                      criarEstadoErroValidacao([
+                        {
+                          campo: 'Código de Barras',
+                          detalhe: 'Informe o código de barras para continuar.',
+                        },
+                      ])
+                    );
                     return;
                   }
                   setModalLeituraManualVisivel(false);
@@ -634,6 +700,16 @@ export default function StockRemoveScreen() {
               </TouchableOpacity>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalAviso}
+          />
         </View>
       </Modal>
 
@@ -655,7 +731,13 @@ export default function StockRemoveScreen() {
         visible={modalSaidaVisivel}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => setModalSaidaVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalAviso();
+            return;
+          }
+          setModalSaidaVisivel(false);
+        }}
       >
         <View style={estilosStockRemove.modalOverlay}>
           <View style={[estilosStockRemove.modalCard, { backgroundColor: theme.surface, padding: 20 }]}>
@@ -663,7 +745,13 @@ export default function StockRemoveScreen() {
               <Text style={{ fontWeight: '900', color: theme.danger, fontSize: 16 * fontScale, flex: 1, flexShrink: 1 }}>
                 {exigeTravaSeguranca ? 'Confirmar Descarte' : 'Confirmar Retirada'}
               </Text>
-              <TouchableOpacity onPress={() => setModalSaidaVisivel(false)} style={{ padding: 4 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  fecharModalAviso();
+                  setModalSaidaVisivel(false);
+                }}
+                style={{ padding: 4 }}
+              >
                 <Feather name="x" size={20} color="#475569" />
               </TouchableOpacity>
             </View>
@@ -679,7 +767,7 @@ export default function StockRemoveScreen() {
               </View>
 
               <AppNumericInput
-                rotulo={`Quantidade a retirar (Disponível: ${loteSelecionado?.quantidade_atual_pacote})`}
+                rotulo={`Quantidade a retirar (Disponível: ${loteSelecionado?.quantidade_atual_pacote}) *`}
                 placeholder="0"
                 min={0}
                 max={Number(loteSelecionado?.quantidade_atual_pacote) || undefined}
@@ -725,7 +813,7 @@ export default function StockRemoveScreen() {
               </View>
 
               <AppInput
-                rotulo="Observações"
+                rotulo="Observações *"
                 placeholder={exigeTravaSeguranca ? "Ex: Embalagem rasgada / Passou da validade" : "Ex: Uso na cozinha / Almoço"}
                 value={justificativa}
                 onChangeText={setJustificativa}
@@ -764,8 +852,81 @@ export default function StockRemoveScreen() {
               </View>
             </ScrollView>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalAviso}
+          />
         </View>
       </Modal>
+
+      {/* Modal de Aviso FEFO (Lote Não Prioritário) */}
+      <Modal
+        visible={modalAvisoFefoVisivel}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={cancelarAvisoFefo}
+      >
+        <View style={[estilosStockRemove.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
+          <View
+            style={[
+              estilosStockRemove.modalCard,
+              estilosStockRemove.avisoModalCard,
+              { backgroundColor: theme.surface, borderColor: '#F59E0B' },
+            ]}
+          >
+            <View style={estilosStockRemove.avisoHeader}>
+              <View style={[estilosStockRemove.avisoIconeCircle, { backgroundColor: '#FFFBEB' }]}>
+                <Feather name="alert-triangle" size={28} color="#D97706" />
+              </View>
+              <Text style={[estilosStockRemove.avisoTitulo, { color: '#B45309', fontSize: 16 * fontScale }]}>
+                Lotes Prioritários Disponíveis (FEFO)
+              </Text>
+            </View>
+            <Text style={[estilosStockRemove.avisoMensagem, { color: theme.text, fontSize: 13 * fontScale }]}>
+              Existem lotes prioritários que devem sair primeiro. O lote{' '}
+              <Text style={{ fontWeight: '700' }}>
+                {produtoSelecionado?.lotes[0]?.numero_codigo_lote}
+              </Text>{' '}
+              vence antes ({produtoSelecionado?.lotes[0]?.data_validade_lote}).{'\n\n'}
+              Deseja retirar o lote{' '}
+              <Text style={{ fontWeight: '700' }}>
+                {lotePendenteFefo?.numero_codigo_lote}
+              </Text>{' '}
+              mesmo assim?
+            </Text>
+            <View style={estilosStockRemove.avisoBotoesColuna}>
+              <AppButton
+                title="Retirar mesmo assim"
+                variant="primary"
+                onPress={confirmarLoteNaoFefo}
+                style={{ backgroundColor: '#D97706' }}
+              />
+              <AppButton
+                title="Escolher outro lote"
+                variant="outline"
+                onPress={cancelarAvisoFefo}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Genérico de Aviso (fora dos modais de formulário/leitura manual) */}
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalSaidaVisivel && !modalLeituraManualVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalAviso}
+      />
 
       {/* Modal 3: FEEDBACK DE SUCESSO */}
       <Modal

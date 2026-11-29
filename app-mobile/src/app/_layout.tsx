@@ -1,48 +1,56 @@
 // src/app/_layout.tsx
-import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { Stack, usePathname } from 'expo-router';
+import React, { useEffect, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from '../context/ThemeContext';
 import { BottomNavBar } from '../components/common/BottomNavBar';
 
-const WALLPAPER_APP_ASSET = require('../../assets/images/wallpaperApp.jpg');
-
 function RootNavigationLayout() {
   const { theme, mode } = useAppTheme();
-  const rotaAtual = usePathname();
-  const ehTelaLogin =
-    rotaAtual === '/' || rotaAtual === '/oauthredirect' || rotaAtual === '/expo-auth-session';
-  const wallpaperOpacity = mode === 'high-contrast' ? 0.1 : mode === 'dark' ? 0.22 : 0.35;
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(theme.background).catch(() => {});
+  }, [theme.background]);
+
+  const screenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      headerStyle: { backgroundColor: theme.primary },
+      headerTintColor: '#FFFFFF',
+      headerTitleStyle: { fontWeight: 'bold' as const },
+      contentStyle: { backgroundColor: theme.background },
+      animation: 'ios_from_right' as const,
+      animationTypeForReplace: 'push' as const,
+      gestureEnabled: true,
+    }),
+    [theme.background, theme.primary],
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {!ehTelaLogin && (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Image
-            source={WALLPAPER_APP_ASSET}
-            style={[styles.wallpaper, { opacity: wallpaperOpacity }]}
-            resizeMode="cover"
-          />
-        </View>
-      )}
       <StatusBar
         style={mode === 'dark' || mode === 'high-contrast' ? 'light' : 'dark'}
       />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          headerStyle: { backgroundColor: theme.primary },
-          headerTintColor: '#FFFFFF',
-          headerTitleStyle: { fontWeight: 'bold' },
-          contentStyle: { backgroundColor: ehTelaLogin ? theme.background : 'transparent' },
-        }}
-      >
-        <Stack.Screen name="index" options={{ title: 'Doar & Guardar - Entrada' }} />
-        <Stack.Screen name="oauthredirect" options={{ title: 'Autenticando...' }} />
-        <Stack.Screen name="expo-auth-session" options={{ title: 'Autenticando...' }} />
-        <Stack.Screen name="home" options={{ title: 'Início', headerBackVisible: false }} />
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen
+          name="index"
+          options={{ title: 'Doar & Guardar - Entrada', gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="oauthredirect"
+          options={{ title: 'Autenticando...', animation: 'none' }}
+        />
+        <Stack.Screen
+          name="expo-auth-session"
+          options={{ title: 'Autenticando...', animation: 'none' }}
+        />
+        <Stack.Screen
+          name="home"
+          options={{ title: 'Início', headerBackVisible: false, gestureEnabled: false }}
+        />
         <Stack.Screen name="stock" options={{ title: 'Gerenciamento de Estoque' }} />
         <Stack.Screen name="stock-add" options={{ title: 'Entrada de Alimentos' }} />
         <Stack.Screen name="stock-remove" options={{ title: 'Saída e Baixa de Estoque' }} />
@@ -80,9 +88,5 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  wallpaper: {
-    width: '100%',
-    height: '100%',
   },
 });

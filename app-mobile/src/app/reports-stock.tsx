@@ -145,7 +145,7 @@ export default function ReportsStockScreen() {
   if (carregando) return <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />;
 
   return (
-    <SafeAreaView style={[estilosReportsStock.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosReportsStock.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={estilosReportsStock.rolagem} keyboardShouldPersistTaps="handled">
         <TouchableOpacity
           accessible={true}

@@ -8,6 +8,17 @@ export const estilosRelatorios = StyleSheet.create({
     padding: 20,
     paddingBottom: 110,
   },
+  botaoVoltar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    marginBottom: 12,
+    gap: 8,
+  },
+  textoBotaoVoltar: {
+    fontWeight: '700',
+  },
   cabecalho: {
     marginBottom: 16,
   },

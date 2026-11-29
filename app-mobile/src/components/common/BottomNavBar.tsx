@@ -1,5 +1,5 @@
 // src/components/common/BottomNavBar.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, TouchableOpacity, Text, Modal, StyleSheet, Pressable } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,16 @@ export function BottomNavBar() {
 
   // Estado para controlar o modal do Menu Hambúrguer
   const [menuAberto, setMenuAberto] = useState(false);
+  const timerNavegacaoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerNavegacaoRef.current) {
+        clearTimeout(timerNavegacaoRef.current);
+        timerNavegacaoRef.current = null;
+      }
+    };
+  }, []);
 
   // Esconde o menu na tela de Login, redirecionamento OAuth e na tela de Perfil
   if (
@@ -25,9 +35,40 @@ export function BottomNavBar() {
     return null;
   }
 
-  const navegarPara = (rota: string) => {
+  const limparTimerNavegacao = () => {
+    if (timerNavegacaoRef.current) {
+      clearTimeout(timerNavegacaoRef.current);
+      timerNavegacaoRef.current = null;
+    }
+  };
+
+  const navegarAbaPrincipal = (rota: string) => {
+    limparTimerNavegacao();
     setMenuAberto(false);
-    roteador.push(rota as any);
+    if (rotaAtual === rota) {
+      return;
+    }
+    if (rota === '/home') {
+      roteador.dismissTo('/home' as any);
+      return;
+    }
+    if (rotaAtual === '/home') {
+      roteador.push(rota as any);
+      return;
+    }
+    roteador.dismissTo(rota as any);
+  };
+
+  const navegarMenuExtra = (rota: string) => {
+    limparTimerNavegacao();
+    setMenuAberto(false);
+    if (rotaAtual === rota) {
+      return;
+    }
+    timerNavegacaoRef.current = setTimeout(() => {
+      timerNavegacaoRef.current = null;
+      roteador.push(rota as any);
+    }, 80);
   };
 
   // Itens da barra inferior principal
@@ -35,13 +76,13 @@ export function BottomNavBar() {
     { nome: 'Início', icone: 'home', rota: '/home', corTexto: '#3B82F6', corFundo: '#EFF6FF' },
     { nome: 'Estoque', icone: 'box', rota: '/stock', corTexto: '#10B981', corFundo: '#ECFDF5' },
     { nome: 'Dora', icone: 'smile', rota: '/dora', corTexto: '#F59E0B', corFundo: '#FFFBEB' },
-    { nome: 'Avisos', icone: 'bell', rota: '/notifications', corTexto: '#8B5CF6', corFundo: '#F5F3FF' },
+    { nome: 'Histórico', icone: 'clipboard', rota: '/audit', corTexto: '#14B8A6', corFundo: '#F0FDFA' },
   ];
 
   // Itens do Menu Hambúrguer (Mais opções)
   const widgetsExtras = [
     { nome: 'Meu Perfil', icone: 'user', rota: '/profile', corTexto: '#8B5CF6', corFundo: '#F5F3FF' },
-    { nome: 'Histórico', icone: 'clipboard', rota: '/audit', corTexto: '#14B8A6', corFundo: '#F0FDFA' },
+    { nome: 'Avisos', icone: 'bell', rota: '/notifications', corTexto: '#8B5CF6', corFundo: '#F5F3FF' },
     { nome: 'Ajustes', icone: 'settings', rota: '/settings', corTexto: '#64748B', corFundo: '#F8FAFC' },
     { nome: 'Status do App', icone: 'activity', rota: '/diagnostic', corTexto: '#F59E0B', corFundo: '#FFFBEB' },
   ];
@@ -71,7 +112,7 @@ export function BottomNavBar() {
           return (
             <TouchableOpacity
               key={idx}
-              onPress={() => navegarPara(widget.rota)}
+              onPress={() => navegarAbaPrincipal(widget.rota)}
               style={[estilos.botaoNav, { backgroundColor: bgIcone }]}
               accessible={true}
               accessibilityRole="tab"
@@ -147,7 +188,7 @@ export function BottomNavBar() {
               {widgetsExtras.map((widget, idx) => (
                 <TouchableOpacity
                   key={idx}
-                  onPress={() => navegarPara(widget.rota)}
+                  onPress={() => navegarMenuExtra(widget.rota)}
                   style={[estilos.botaoExtra, { backgroundColor: theme.surface, borderColor: theme.border }]}
                   accessible={true}
                   accessibilityRole="button"

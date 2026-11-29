@@ -191,7 +191,7 @@ export default function ReportsLossesScreen() {
   if (carregando) return <ActivityIndicator size="large" color={theme.danger} style={{ marginTop: 40 }} />;
 
   return (
-    <SafeAreaView style={[estilosReportsLosses.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosReportsLosses.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={estilosReportsLosses.rolagem} keyboardShouldPersistTaps="handled">
         <TouchableOpacity
           accessible={true}

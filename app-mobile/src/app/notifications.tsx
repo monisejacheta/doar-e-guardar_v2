@@ -489,7 +489,7 @@ export default function NotificationsScreen() {
   const possuiFiltroAtivo = buscaTexto.trim().length > 0 || filtroTipo !== 'todos';
 
   return (
-    <SafeAreaView style={[estilosNotificacoes.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosNotificacoes.container, { backgroundColor: theme.background }]}>
       <View
         style={[
           estilosNotificacoes.header,
@@ -527,15 +527,6 @@ export default function NotificationsScreen() {
             </Text>
           </View>
         </View>
-
-        <TouchableOpacity
-          onPress={() => roteador.push('/notifications-config')}
-          style={estilosNotificacoes.botaoIcone}
-          accessibilityRole="button"
-          accessibilityLabel="Configurar alertas de notificações"
-        >
-          <Feather name="settings" size={20} color="#1E3A8A" />
-        </TouchableOpacity>
       </View>
 
       {/* Painel de Pesquisa, Filtro por Categoria e Ordenação */}

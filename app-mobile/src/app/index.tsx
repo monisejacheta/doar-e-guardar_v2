@@ -7,7 +7,6 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Image,
@@ -33,6 +32,15 @@ import {
   ContaGoogleSalva,
   extrairParametrosOAuthDeUrl,
 } from '../services/authService';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+  validarEmailFormato,
+} from '../utils/formValidation';
 
 // Notifica a sessão web do navegador para concluir o redirecionamento OAuth quando necessário
 WebBrowser.maybeCompleteAuthSession();
@@ -126,6 +134,11 @@ export default function LoginScreen() {
   const [outroEmailGoogle, setOutroEmailGoogle] = useState('');
   const [outroNomeGoogle, setOutroNomeGoogle] = useState('');
   const [conectandoGoogle, setConectandoGoogle] = useState(false);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   // Configuração do Client ID Web homologado no Firebase / Google Cloud Console
   const googleWebClientId =
@@ -192,9 +205,12 @@ export default function LoginScreen() {
             router.replace('/home');
           }
         } catch (erro: any) {
-          Alert.alert(
-            'Erro no Login Google',
-            erro?.message || 'Falha ao processar os dados da conta Google.'
+          setModalValidacao(
+            criarEstadoAvisoModal(
+              'Erro no Login Google',
+              erro?.message || 'Falha ao processar os dados da conta Google.',
+              'erro'
+            )
           );
         } finally {
           setCarregando(false);
@@ -222,7 +238,13 @@ export default function LoginScreen() {
       setModalGoogleVisivel(false);
       router.replace('/home');
     } catch (erro: any) {
-      Alert.alert('Erro no Login', erro?.message || 'Falha ao autenticar sua conta Google.');
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro no Login',
+          erro?.message || 'Falha ao autenticar sua conta Google.',
+          'erro'
+        )
+      );
     } finally {
       setConectandoGoogle(false);
     }
@@ -339,7 +361,13 @@ export default function LoginScreen() {
         ) {
           return;
         }
-        Alert.alert('Erro ao Entrar', erro?.message || 'Falha ao autenticar com o Google.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Erro ao Entrar',
+            erro?.message || 'Falha ao autenticar com o Google.',
+            'erro'
+          )
+        );
       } finally {
         setCarregando(false);
       }
@@ -350,14 +378,36 @@ export default function LoginScreen() {
 
   // Login com E-mail e Senha institucional
   const autenticarPorCredenciais = async () => {
-    if (!email.trim() || !senha.trim()) {
-      Alert.alert('Atenção', 'Por favor, informe seu e-mail e senha.');
+    const erros: ErroValidacaoCampo[] = [];
+    const emailLimpoInput = email.trim();
+
+    if (!emailLimpoInput) {
+      erros.push({
+        campo: 'E-mail',
+        detalhe: 'Informe seu e-mail institucional.',
+      });
+    } else if (!validarEmailFormato(emailLimpoInput)) {
+      erros.push({
+        campo: 'E-mail',
+        detalhe: 'Formato de e-mail inválido. Utilize o formato exemplo@dominio.com.',
+      });
+    }
+
+    if (!senha.trim()) {
+      erros.push({
+        campo: 'Senha',
+        detalhe: 'Informe sua senha de acesso.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
     setCarregando(true);
     try {
-      const emailLimpo = email.trim().toLowerCase();
+      const emailLimpo = emailLimpoInput.toLowerCase();
       const senhaLimpa = senha.trim();
       let idToken = '';
       let perfilUsuario = {
@@ -385,7 +435,13 @@ export default function LoginScreen() {
             codigo === 'auth/wrong-password' ||
             codigo === 'auth/invalid-email'
           ) {
-            Alert.alert('Acesso Negado', 'E-mail ou senha incorretos. Verifique suas credenciais.');
+            setModalValidacao(
+              criarEstadoAvisoModal(
+                'Acesso Negado',
+                'E-mail ou senha incorretos. Verifique suas credenciais.',
+                'erro'
+              )
+            );
             return;
           }
         }
@@ -414,10 +470,22 @@ export default function LoginScreen() {
         });
         router.replace('/home');
       } else {
-        Alert.alert('Acesso Negado', resposta?.mensagem || resposta?.erro || 'Credenciais inválidas.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Acesso Negado',
+            resposta?.mensagem || resposta?.erro || 'Credenciais inválidas.',
+            'erro'
+          )
+        );
       }
     } catch (erro: any) {
-      Alert.alert('Erro de Conexão', erro?.message || 'Falha ao autenticar.');
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Erro de Conexão',
+          erro?.message || 'Falha ao autenticar.',
+          'erro'
+        )
+      );
     } finally {
       setCarregando(false);
     }
@@ -580,6 +648,10 @@ export default function LoginScreen() {
         transparent={true}
         animationType="slide"
         onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
           if (!conectandoGoogle) setModalGoogleVisivel(false);
         }}
       >
@@ -762,17 +834,24 @@ export default function LoginScreen() {
                       style={[styles.botaoConfirmarConta, { backgroundColor: theme.primary }]}
                       activeOpacity={0.8}
                       onPress={() => {
-                        if (!outroEmailGoogle.trim() || !outroEmailGoogle.includes('@')) {
-                          Alert.alert(
-                            'E-mail Inválido',
-                            'Informe seu e-mail Google cadastrado no aparelho.'
+                        const emailLimpoGoogle = outroEmailGoogle.trim();
+                        if (!emailLimpoGoogle || !validarEmailFormato(emailLimpoGoogle)) {
+                          setModalValidacao(
+                            criarEstadoErroValidacao([
+                              {
+                                campo: 'E-mail Google',
+                                detalhe: !emailLimpoGoogle
+                                  ? 'Informe seu e-mail Google cadastrado no aparelho.'
+                                  : 'Formato de e-mail inválido. Utilize o formato seu.email@gmail.com.',
+                              },
+                            ])
                           );
                           return;
                         }
                         finalizarLoginComSessao({
                           id: `usr_google_${Date.now()}`,
-                          name: outroNomeGoogle.trim() || outroEmailGoogle.split('@')[0],
-                          email: outroEmailGoogle.trim(),
+                          name: outroNomeGoogle.trim() || emailLimpoGoogle.split('@')[0],
+                          email: emailLimpoGoogle,
                         });
                       }}
                     >
@@ -789,15 +868,38 @@ export default function LoginScreen() {
             <View style={styles.modalRodape}>
               <TouchableOpacity
                 style={styles.botaoCancelar}
-                onPress={() => setModalGoogleVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalGoogleVisivel(false);
+                }}
                 disabled={conectandoGoogle}
               >
                 <Text style={[styles.textoBotaoCancelar, { color: theme.subtext }]}>Cancelar</Text>
               </TouchableOpacity>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalGoogleVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

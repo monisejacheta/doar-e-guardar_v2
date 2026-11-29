@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Alert,
   Modal,
   Image,
   ActivityIndicator,
@@ -24,6 +23,14 @@ import { AppInput } from '../components/common/AppInput';
 import { AppNumericInput } from '../components/common/AppNumericInput';
 import { AppDateInput } from '../components/common/AppDateInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 import { requisicaoApi } from '../services/api';
 import { auth } from '../services/firebaseConfig';
 import {
@@ -195,6 +202,11 @@ export default function StockAddScreen() {
   const [tipoFeedback, setTipoFeedback] = useState<'sucesso' | 'erro'>('sucesso');
   const [mensagemFeedback, setMensagemFeedback] = useState('');
   const [dadosResumo, setDadosResumo] = useState<DadosResumoSalvo | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const obterPlaceholderPorCategoria = (catNome: string) => {
     const cat = (catNome || '').toLowerCase();
@@ -247,8 +259,17 @@ export default function StockAddScreen() {
 
   const salvarNovaCategoriaNaAws = async () => {
     const nomeLimpo = nomeNovaCategoria.trim();
-    if (!nomeLimpo) {
-      Alert.alert('Atenção', 'Informe o nome da categoria para cadastrar.');
+    if (!nomeLimpo || nomeLimpo.length < 2) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'Nome da Categoria',
+            detalhe: !nomeLimpo
+              ? 'Informe o nome da categoria para cadastrar.'
+              : 'Informe pelo menos 2 caracteres para a nova categoria.',
+          },
+        ])
+      );
       return;
     }
 
@@ -256,7 +277,9 @@ export default function StockAddScreen() {
     try {
       const res = await criarEPersistirCategoria(nomeLimpo);
       if (!res.sucesso) {
-        Alert.alert('Atenção', res.mensagem || 'Informe um nome válido.');
+        setModalValidacao(
+          criarEstadoAvisoModal('Atenção', res.mensagem || 'Informe um nome válido.', 'aviso')
+        );
         return;
       }
 
@@ -281,9 +304,12 @@ export default function StockAddScreen() {
       setNomeNovaCategoria('');
       setModalNovaCategoriaVisivel(false);
       setDropdownCategoriasAberto(false);
-      Alert.alert(
-        'Categoria Salva',
-        `A categoria "${res.nomeFinal}" foi adicionada e já pode ser usada!`
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Categoria Salva',
+          `A categoria "${res.nomeFinal}" foi adicionada e já pode ser usada!`,
+          'sucesso'
+        )
       );
     } finally {
       setSalvandoCategoria(false);
@@ -396,9 +422,12 @@ export default function StockAddScreen() {
       if (!permissaoCamera?.granted) {
         const respostaPermissao = await solicitarPermissaoCamera();
         if (!respostaPermissao.granted) {
-          Alert.alert(
-            'Permissão da Câmera',
-            'Libere o acesso à câmera nas configurações do celular para ler o código de barras, ou digite os números manualmente.'
+          setModalValidacao(
+            criarEstadoAvisoModal(
+              'Permissão da Câmera',
+              'Libere o acesso à câmera nas configurações do celular para ler o código de barras, ou digite os números manualmente.',
+              'aviso'
+            )
           );
           return;
         }
@@ -407,9 +436,12 @@ export default function StockAddScreen() {
       setLanternaAtiva(false);
       setModalCameraVisivel(true);
     } catch (erro: any) {
-      Alert.alert(
-        'Câmera Indisponível',
-        erro?.message || 'Não conseguimos abrir a câmera agora. Digite os números do código de barras manualmente.'
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Câmera Indisponível',
+          erro?.message || 'Não conseguimos abrir a câmera agora. Digite os números do código de barras manualmente.',
+          'erro'
+        )
       );
     }
   };
@@ -476,7 +508,16 @@ export default function StockAddScreen() {
     const ean = (eanInformado ?? codigoBarras).replace(/\D/g, '').trim();
 
     if (!ean || ean.length < 8 || ean.length > 14) {
-      Alert.alert('Código Inválido', 'Digite ou leia um código de barras válido (de 8 a 14 números).');
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'Número do Código de Barras',
+            detalhe: !ean
+              ? 'Informe o código de barras antes de buscar o produto.'
+              : 'Digite ou leia um código de barras válido com 8 a 14 dígitos numéricos.',
+          },
+        ])
+      );
       return;
     }
 
@@ -548,15 +589,21 @@ export default function StockAddScreen() {
         setEtapa(2);
         rolarParaAbaixo();
 
-        Alert.alert(
-          'Produto Novo',
-          'Não encontramos esse código na busca rápida. Preencha os dados do alimento abaixo para continuar!'
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Produto Novo',
+            'Não encontramos esse código na busca rápida. Preencha os dados do alimento abaixo para continuar!',
+            'aviso'
+          )
         );
       }
     } catch (erro: any) {
-      Alert.alert(
-        'Não foi possível buscar o código',
-        erro?.message || 'Verifique sua internet e tente novamente, ou preencha os dados manualmente.'
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Não foi possível buscar o código',
+          erro?.message || 'Verifique sua internet e tente novamente, ou preencha os dados manualmente.',
+          'erro'
+        )
       );
     } finally {
       setCarregandoVerificacao(false);
@@ -568,35 +615,72 @@ export default function StockAddScreen() {
   };
 
   const salvarLoteNoBackend = async () => {
+    const erros: ErroValidacaoCampo[] = [];
+    const eanLimpo = codigoBarras.replace(/\D/g, '').trim();
+
+    if (!eanLimpo || eanLimpo.length < 8 || eanLimpo.length > 14) {
+      erros.push({
+        campo: 'Número do Código de Barras',
+        detalhe: !eanLimpo
+          ? 'Informe o código de barras do produto na Etapa 1.'
+          : 'O código de barras deve ter entre 8 e 14 dígitos numéricos.',
+      });
+    }
+
     if (!nomeProduto.trim()) {
-      Alert.alert('Produto Obrigatório', 'O nome descritivo do alimento é obrigatório.');
-      return;
+      erros.push({
+        campo: 'Nome descritivo do alimento',
+        detalhe: 'O nome do alimento é obrigatório.',
+      });
     }
 
     if (!numeroLote.trim()) {
-      Alert.alert('Lote Obrigatório', 'Informe o número ou código impresso no lote.');
-      return;
+      erros.push({
+        campo: 'Número ou Código do Lote',
+        detalhe: 'Informe o número ou código impresso na embalagem.',
+      });
     }
 
     const qtd = Number(quantidadePacotes);
     if (!quantidadePacotes.trim() || isNaN(qtd) || qtd <= 0) {
-      Alert.alert('Quantidade Inválida', 'Informe uma quantidade de pacotes maior que zero.');
+      erros.push({
+        campo: 'Quantidade (pacotes)',
+        detalhe: 'Informe uma quantidade de pacotes maior que zero.',
+      });
+    }
+
+    const validadeLimpa = dataValidade.trim();
+    const validadeIso = validarDataReal(validadeLimpa);
+    if (!validadeLimpa) {
+      erros.push({
+        campo: 'Validade (DD/MM/AAAA)',
+        detalhe: 'Informe a data de validade do lote.',
+      });
+    } else if (!validadeIso) {
+      erros.push({
+        campo: 'Validade (DD/MM/AAAA)',
+        detalhe: 'Data inválida. Utilize o formato DD/MM/AAAA com dia, mês e ano reais.',
+      });
+    } else if (estaVencido(validadeLimpa)) {
+      erros.push({
+        campo: 'Validade (DD/MM/AAAA)',
+        detalhe: 'Entrada bloqueada: não é permitido cadastrar lotes que já estejam vencidos.',
+      });
+    }
+
+    if (!localSelecionado) {
+      erros.push({
+        campo: 'Local de Armazenamento',
+        detalhe: 'Selecione ou cadastre uma prateleira de armazenamento antes de salvar.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
-    const validadeIso = validarDataReal(dataValidade.trim());
-    if (!validadeIso) {
-      Alert.alert('Validade Inválida', 'Informe uma data de validade real no formato DD/MM/AAAA.');
-      return;
-    }
-
-    if (estaVencido(dataValidade.trim())) {
-      Alert.alert(
-        'Bloqueio de Segurança — Produto Vencido',
-        'Não é permitido cadastrar ou aceitar a entrada de produtos que já estejam com a data de validade vencida.',
-      );
-      return;
-    }
+    if (!localSelecionado || !validadeIso) return;
 
     const nomebase = nomeProduto.trim();
     const marcaLimpa = marcaProduto.trim();
@@ -604,14 +688,6 @@ export default function StockAddScreen() {
       marcaLimpa && !nomebase.toLowerCase().includes(marcaLimpa.toLowerCase())
         ? `${nomebase} (${marcaLimpa})`
         : nomebase;
-
-    if (!localSelecionado) {
-      Alert.alert(
-        'Prateleira Obrigatória',
-        'Selecione ou cadastre uma prateleira de armazenamento antes de salvar o lote.'
-      );
-      return;
-    }
 
     const usuarioResponsavel =
       auth.currentUser?.email || auth.currentUser?.displayName || auth.currentUser?.uid || 'operador';
@@ -949,7 +1025,7 @@ export default function StockAddScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={{ padding: 20, paddingBottom: 110 }}
@@ -1036,7 +1112,7 @@ export default function StockAddScreen() {
           </View>
 
           <AppInput
-            rotulo="Número do Código de Barras:"
+            rotulo="Número do Código de Barras *"
             placeholder="Digite os 8 a 14 números da embalagem"
             keyboardType="numeric"
             value={codigoBarras}
@@ -1226,8 +1302,28 @@ export default function StockAddScreen() {
 
             <TouchableOpacity
               onPress={() => {
+                const errosEtapa2: ErroValidacaoCampo[] = [];
                 if (!nomeProduto.trim()) {
-                  Alert.alert('Campo Obrigatório', 'Informe o nome do alimento antes de prosseguir.');
+                  errosEtapa2.push({
+                    campo: 'Nome descritivo do alimento',
+                    detalhe: 'Informe o nome do alimento antes de prosseguir.',
+                  });
+                }
+                if (!categoria.trim()) {
+                  errosEtapa2.push({
+                    campo: 'Categoria',
+                    detalhe: 'Selecione ou cadastre uma categoria para o alimento.',
+                  });
+                }
+                const minNum = Number(estoqueMinimo);
+                if (!estoqueMinimo.trim() || isNaN(minNum) || minNum < 0) {
+                  errosEtapa2.push({
+                    campo: 'Estoque mínimo de segurança',
+                    detalhe: 'Informe um valor numérico igual ou maior que zero.',
+                  });
+                }
+                if (errosEtapa2.length > 0) {
+                  setModalValidacao(criarEstadoErroValidacao(errosEtapa2));
                   return;
                 }
                 setEtapa(3);
@@ -1330,7 +1426,7 @@ export default function StockAddScreen() {
               }}
             >
               <Text style={{ flex: 1, fontSize: 13 * fontScale, fontWeight: '700', color: theme.text }}>
-                Local de Armazenamento (Armário / Geladeira):
+                Local de Armazenamento (Armário / Geladeira) *
               </Text>
               <TouchableOpacity
                 accessible={true}
@@ -1729,7 +1825,13 @@ export default function StockAddScreen() {
         visible={modalLeituraManualVisivel}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setModalLeituraManualVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalLeituraManualVisivel(false);
+        }}
       >
         <View style={estilosCamera.modalOverlay}>
           <View style={[estilosCamera.modalCard, { backgroundColor: theme.surface }]}>
@@ -1759,7 +1861,10 @@ export default function StockAddScreen() {
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
-                onPress={() => setModalLeituraManualVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalLeituraManualVisivel(false);
+                }}
                 style={{ flex: 1, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: theme.border, alignItems: 'center' }}
               >
                 <Text style={{ color: theme.subtext, fontWeight: '600' }}>Cancelar</Text>
@@ -1767,7 +1872,14 @@ export default function StockAddScreen() {
               <TouchableOpacity
                 onPress={() => {
                   if (!codigoDigitadoManual.trim()) {
-                    Alert.alert('Atenção', 'Informe o código de barras para continuar.');
+                    setModalValidacao(
+                      criarEstadoErroValidacao([
+                        {
+                          campo: 'Código de Barras',
+                          detalhe: 'Informe os números do código de barras para continuar.',
+                        },
+                      ])
+                    );
                     return;
                   }
                   setModalLeituraManualVisivel(false);
@@ -1779,6 +1891,16 @@ export default function StockAddScreen() {
               </TouchableOpacity>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 
@@ -1787,7 +1909,13 @@ export default function StockAddScreen() {
         visible={modalNovaCategoriaVisivel}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setModalNovaCategoriaVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalNovaCategoriaVisivel(false);
+        }}
       >
         <View
           style={{
@@ -1833,7 +1961,10 @@ export default function StockAddScreen() {
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => setModalNovaCategoriaVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalNovaCategoriaVisivel(false);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar modal de nova categoria"
                 style={{
@@ -1856,7 +1987,10 @@ export default function StockAddScreen() {
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
               <TouchableOpacity
-                onPress={() => setModalNovaCategoriaVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalNovaCategoriaVisivel(false);
+                }}
                 disabled={salvandoCategoria}
                 style={{
                   flex: 1,
@@ -1897,6 +2031,16 @@ export default function StockAddScreen() {
               </TouchableOpacity>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 
@@ -2035,6 +2179,16 @@ export default function StockAddScreen() {
           </View>
         </View>
       </Modal>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalLeituraManualVisivel && !modalNovaCategoriaVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

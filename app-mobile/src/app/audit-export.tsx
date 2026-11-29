@@ -1,23 +1,69 @@
 // src/app/audit-export.tsx
 import React, { useState } from 'react';
-import { Text, View, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { Text, View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { requisicaoApi } from '../services/api';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+  validarListaEmails,
+} from '../utils/formValidation';
 
 export default function AuditExportScreen() {
   const roteador = useRouter();
   const { theme, tokens, fontScale } = useAppTheme();
   const [emailDestino, setEmailDestino] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const exportarLogsAuditoria = async () => {
-    if (!emailDestino.trim() || !emailDestino.includes('@')) {
-      Alert.alert('E-mail Inválido', 'Informe um endereço de e-mail válido para receber o histórico.');
+    const emailLimpo = emailDestino.trim();
+    if (!emailLimpo) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'E-mail(s) para envio',
+            detalhe: 'Informe pelo menos um endereço de e-mail para receber o histórico.',
+          },
+        ])
+      );
+      return;
+    }
+
+    const { validos, invalidos } = validarListaEmails(emailLimpo);
+    if (invalidos.length > 0) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'E-mail(s) para envio',
+            detalhe: `Endereço(s) inválido(s): ${invalidos.join(', ')}. Use o formato nome@dominio.com.`,
+          },
+        ])
+      );
+      return;
+    }
+
+    if (validos.length === 0) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'E-mail(s) para envio',
+            detalhe: 'Informe pelo menos um endereço de e-mail válido.',
+          },
+        ])
+      );
       return;
     }
 
@@ -36,29 +82,40 @@ export default function AuditExportScreen() {
           acao: 'enviar_relatorio_completo_email',
           relatorio_completo: true,
           total_itens: movs.length,
-          destinatarios: emailDestino.split(',').map((e) => e.trim()),
+          destinatarios: validos,
           tipo_grafico: 'Histórico de Movimentações',
         },
       });
 
       if (respEmail?.sucesso) {
-        Alert.alert(
-          'Histórico Enviado!',
-          `O relatório com ${movs.length} registro(s) foi enviado para ${emailDestino}.`
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Histórico Enviado!',
+            `O relatório com ${movs.length} registro(s) foi enviado para ${validos.join(', ')}.`,
+            'sucesso'
+          )
         );
         setEmailDestino('');
       } else {
-        Alert.alert('Aviso', respEmail?.mensagem || 'Não foi possível enviar o relatório no momento.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Aviso',
+            respEmail?.mensagem || 'Não foi possível enviar o relatório no momento.',
+            'aviso'
+          )
+        );
       }
     } catch {
-      Alert.alert('Ops!', 'Não foi possível enviar o histórico agora.');
+      setModalValidacao(
+        criarEstadoAvisoModal('Ops!', 'Não foi possível enviar o histórico agora.', 'erro')
+      );
     } finally {
       setEnviando(false);
     }
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} keyboardShouldPersistTaps="handled">
         <TouchableOpacity
           accessible={true}
@@ -101,6 +158,16 @@ export default function AuditExportScreen() {
           />
         </View>
       </ScrollView>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

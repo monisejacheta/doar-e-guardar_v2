@@ -1,13 +1,20 @@
 // src/app/diagnostic-apis.tsx
 import React, { useState } from 'react';
-import { Text, View, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { Text, View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { requisicaoApi } from '../services/api';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 
 export default function DiagnosticApisScreen() {
   const roteador = useRouter();
@@ -15,11 +22,25 @@ export default function DiagnosticApisScreen() {
   const [eanTeste, setEanTeste] = useState('7891000100103');
   const [testando, setTestando] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState<any | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const testarCascataEan = async () => {
     const codigoLimpo = eanTeste.replace(/\D/g, '');
-    if (codigoLimpo.length < 8) {
-      Alert.alert('Código Inválido', 'Digite um código de barras válido (pelo menos 8 números) para testar.');
+    if (!codigoLimpo || codigoLimpo.length < 8 || codigoLimpo.length > 14) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'Código de Barras para Teste',
+            detalhe: !codigoLimpo
+              ? 'Informe o código de barras antes de testar.'
+              : 'Digite um código de barras válido (de 8 a 14 números).',
+          },
+        ])
+      );
       return;
     }
 
@@ -40,14 +61,20 @@ export default function DiagnosticApisScreen() {
         latenciaMs: tempo,
       });
     } catch (erro: any) {
-      Alert.alert('Não foi possível consultar', erro?.message || 'Verifique sua internet e tente novamente.');
+      setModalValidacao(
+        criarEstadoAvisoModal(
+          'Não foi possível consultar',
+          erro?.message || 'Verifique sua internet e tente novamente.',
+          'erro'
+        )
+      );
     } finally {
       setTestando(false);
     }
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }} keyboardShouldPersistTaps="handled">
         <TouchableOpacity
           accessible={true}
@@ -71,7 +98,7 @@ export default function DiagnosticApisScreen() {
 
         <View style={{ backgroundColor: theme.surface, padding: 16, borderRadius: 14, borderWidth: 1.5, borderColor: theme.border, marginBottom: 16 }}>
           <AppInput
-            rotulo="Código de Barras para Teste"
+            rotulo="Código de Barras para Teste *"
             placeholder="Ex: 7891000100103"
             keyboardType="numeric"
             value={eanTeste}
@@ -113,6 +140,16 @@ export default function DiagnosticApisScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

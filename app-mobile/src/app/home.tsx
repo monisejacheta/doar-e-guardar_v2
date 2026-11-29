@@ -349,7 +349,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilosHome.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosHome.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosHome.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -420,7 +420,7 @@ export default function HomeScreen() {
             ]}
           >
             <MaterialCommunityIcons
-              name="heart-outline"
+              name={totalVencidos > 0 ? 'alert-outline' : 'heart-outline'}
               size={18}
               color={totalVencidos > 0 ? '#EF4444' : '#D97706'}
               style={estilosHome.alertaAcolhedorIcone}
@@ -436,7 +436,7 @@ export default function HomeScreen() {
               numberOfLines={1}
             >
               {totalVencidos > 0
-                ? `Temos ${totalVencidos} item(ns) que passaram do prazo.`
+                ? `Temos ${totalVencidos} itens que passaram do prazo.`
                 : `Dica: ${totalProximos} produto(s) vencem em breve.`}
             </Text>
           </View>

@@ -1,8 +1,7 @@
 // src/app/audit.tsx
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   RefreshControl,
   SafeAreaView,
@@ -22,6 +21,14 @@ import { auth } from '../services/firebaseConfig';
 import { AppInput } from '../components/common/AppInput';
 import { AppNumericInput } from '../components/common/AppNumericInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 
 interface EventoLinhaTempo {
   id: string;
@@ -70,6 +77,17 @@ export default function AuditScreen() {
   const [quantidadeFisica, setQuantidadeFisica] = useState('');
   const [justificativaAjuste, setJustificativaAjuste] = useState('');
   const [processandoAjuste, setProcessandoAjuste] = useState(false);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+  const acaoPosModalRef = useRef<(() => void) | null>(null);
+
+  const fecharModalValidacao = () => {
+    setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
+    const cb = acaoPosModalRef.current;
+    acaoPosModalRef.current = null;
+    if (cb) cb();
+  };
 
   const corPrimaria = '#1E3A8A';
   const corSecundaria = '#10B981';
@@ -112,7 +130,9 @@ export default function AuditScreen() {
         );
       }
     } catch {
-      Alert.alert('Ops!', 'Não foi possível carregar o histórico agora.');
+      setModalValidacao(
+        criarEstadoAvisoModal('Ops!', 'Não foi possível carregar o histórico agora.', 'erro')
+      );
     } finally {
       setCarregando(false);
       setRecarregando(false);
@@ -284,20 +304,31 @@ export default function AuditScreen() {
   };
 
   const confirmarAjusteFisico = async () => {
+    const erros: ErroValidacaoCampo[] = [];
     const qtdFisicaNum = Number(quantidadeFisica);
+    const qtdInvalida = quantidadeFisica.trim() === '' || isNaN(qtdFisicaNum) || qtdFisicaNum < 0;
 
-    if (quantidadeFisica === '' || isNaN(qtdFisicaNum) || qtdFisicaNum < 0) {
-      Alert.alert('Valor Inválido', 'Informe a quantidade exata encontrada na prateleira (0 ou mais).');
-      return;
-    }
-
-    if (qtdFisicaNum === Number(loteSelecionado.quantidade_atual_pacote)) {
-      Alert.alert('Sem Divergência', 'O saldo físico informado é igual ao do sistema. Nenhum ajuste necessário.');
-      return;
+    if (qtdInvalida) {
+      erros.push({
+        campo: 'Quantidade encontrada na prateleira',
+        detalhe: 'Informe a quantidade exata encontrada na prateleira (0 ou mais).',
+      });
+    } else if (loteSelecionado && qtdFisicaNum === Number(loteSelecionado.quantidade_atual_pacote)) {
+      erros.push({
+        campo: 'Quantidade encontrada na prateleira',
+        detalhe: 'O saldo físico informado é igual ao do sistema. Informe um valor divergente para ajustar.',
+      });
     }
 
     if (!justificativaAjuste.trim()) {
-      Alert.alert('Atenção', 'Informe o motivo ou observação sobre esta discrepância.');
+      erros.push({
+        campo: 'Justificativa da diferença',
+        detalhe: 'Informe o motivo ou observação sobre esta discrepância.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
@@ -317,23 +348,36 @@ export default function AuditScreen() {
 
       if (resposta?.sucesso) {
         setModalAjusteVisivel(false);
-        Alert.alert(
-          'Contagem Atualizada!',
-          `A quantidade foi corrigida com sucesso. A diferença de ${resposta.diferenca > 0 ? '+' : ''}${resposta.diferenca} pacote(s) ficou salva no histórico.`,
-          [{ text: 'OK', onPress: () => carregarDados() }],
+        acaoPosModalRef.current = () => {
+          void carregarDados();
+        };
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Contagem Atualizada!',
+            `A quantidade foi corrigida com sucesso. A diferença de ${resposta.diferenca > 0 ? '+' : ''}${resposta.diferenca} pacote(s) ficou salva no histórico.`,
+            'sucesso'
+          )
         );
       } else {
-        Alert.alert('Não foi possível salvar', resposta?.mensagem || 'Tente novamente em instantes.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Não foi possível salvar',
+            resposta?.mensagem || 'Tente novamente em instantes.',
+            'erro'
+          )
+        );
       }
     } catch (erro: any) {
-      Alert.alert('Erro', erro.message || 'Falha de comunicação.');
+      setModalValidacao(
+        criarEstadoAvisoModal('Erro', erro.message || 'Falha de comunicação.', 'erro')
+      );
     } finally {
       setProcessandoAjuste(false);
     }
   };
 
   return (
-    <SafeAreaView style={[estilosAudit.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosAudit.container, { backgroundColor: theme.background }]}>
       <ScrollView
         contentContainerStyle={estilosAudit.rolagem}
         refreshControl={
@@ -425,43 +469,85 @@ export default function AuditScreen() {
           </View>
         )}
 
-        <TouchableOpacity
-          onPress={() => {
-            setTermoBuscaLote('');
-            setModalBuscaLoteVisivel(true);
-          }}
-          style={[estilosAudit.botaoAuditoria, { backgroundColor: corSecundaria }]}
-          accessibilityRole="button"
-          accessibilityLabel="Conferir Prateleira"
-        >
-          <Feather name="check-square" size={20} color="#FFFFFF" />
-          <Text style={[estilosAudit.botaoAuditoriaTexto, { color: '#FFFFFF', fontSize: 14 * fontScale }]}>
-            Conferir Quantidade na Prateleira
-          </Text>
-        </TouchableOpacity>
-
         <View style={estilosAudit.gradeAtalhos}>
           {[
-            { titulo: 'Por Produto', rota: '/audit-product', icone: 'package' },
-            { titulo: 'Por Pessoa', rota: '/audit-user', icone: 'user-check' },
-            { titulo: 'Por Período', rota: '/audit-period', icone: 'calendar' },
-            { titulo: 'Enviar por E-mail', rota: '/audit-export', icone: 'share' },
-          ].map((atalho) => (
-            <TouchableOpacity
-              key={atalho.rota}
-              accessible={true}
-              accessibilityRole="button"
-              onPress={() => roteador.push(atalho.rota as any)}
-              style={[
-                estilosAudit.cardAtalho,
-                { borderColor: theme.border, backgroundColor: theme.surface },
-              ]}
-            >
-              <Feather name={atalho.icone as any} size={17} color={corPrimaria} />
-              <Text style={{ fontWeight: '700', color: theme.text, fontSize: 12.5 * fontScale }}>
-                {atalho.titulo}
-              </Text>
-            </TouchableOpacity>
+            [
+              {
+                chave: 'conferir',
+                titulo: 'Conferir',
+                icone: 'check-square' as const,
+                destaque: true,
+                accessibilityLabel: 'Conferir quantidade na prateleira',
+                onPress: () => {
+                  setTermoBuscaLote('');
+                  setModalBuscaLoteVisivel(true);
+                },
+              },
+              {
+                chave: '/audit-period',
+                titulo: 'Por Período',
+                icone: 'calendar' as const,
+                destaque: false,
+                accessibilityLabel: 'Filtrar por período',
+                onPress: () => roteador.push('/audit-period' as any),
+              },
+            ],
+            [
+              {
+                chave: '/audit-product',
+                titulo: 'Por Produto',
+                icone: 'package' as const,
+                destaque: false,
+                accessibilityLabel: 'Filtrar por produto',
+                onPress: () => roteador.push('/audit-product' as any),
+              },
+              {
+                chave: '/audit-user',
+                titulo: 'Por Pessoa',
+                icone: 'user-check' as const,
+                destaque: false,
+                accessibilityLabel: 'Filtrar por pessoa',
+                onPress: () => roteador.push('/audit-user' as any),
+              },
+            ],
+          ].map((linha, idxLinha) => (
+            <View key={idxLinha} style={estilosAudit.linhaAtalhos}>
+              {linha.map((atalho) => (
+                <TouchableOpacity
+                  key={atalho.chave}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={atalho.accessibilityLabel}
+                  onPress={atalho.onPress}
+                  style={[
+                    estilosAudit.cardAtalho,
+                    atalho.destaque && estilosAudit.cardAtalhoDestaque,
+                    {
+                      backgroundColor: atalho.destaque ? theme.primary : `${theme.primary}14`,
+                      borderColor: atalho.destaque ? theme.primary : `${theme.primary}55`,
+                    },
+                  ]}
+                >
+                  <Feather
+                    name={atalho.icone}
+                    size={17}
+                    color={atalho.destaque ? '#FFFFFF' : theme.primary}
+                  />
+                  <Text
+                    style={[
+                      estilosAudit.textoAtalho,
+                      {
+                        color: atalho.destaque ? '#FFFFFF' : theme.primary,
+                        fontWeight: atalho.destaque ? '800' : '700',
+                        fontSize: 12.5 * fontScale,
+                      },
+                    ]}
+                  >
+                    {atalho.titulo}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ))}
         </View>
 
@@ -704,7 +790,13 @@ export default function AuditScreen() {
         visible={modalAjusteVisivel}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => setModalAjusteVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalAjusteVisivel(false);
+        }}
       >
         <View style={estilosAudit.modalOverlay}>
           <View
@@ -718,7 +810,10 @@ export default function AuditScreen() {
                 Ajustar Quantidade
               </Text>
               <TouchableOpacity
-                onPress={() => setModalAjusteVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalAjusteVisivel(false);
+                }}
                 style={estilosAudit.botaoFecharModal}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar ajuste físico"
@@ -746,7 +841,7 @@ export default function AuditScreen() {
               </View>
 
               <AppNumericInput
-                rotulo="Quantidade encontrada na prateleira:"
+                rotulo="Quantidade encontrada na prateleira *"
                 placeholder="0"
                 min={0}
                 value={quantidadeFisica}
@@ -754,7 +849,7 @@ export default function AuditScreen() {
               />
 
               <AppInput
-                rotulo="Justificativa da diferença:"
+                rotulo="Justificativa da diferença *"
                 placeholder="Ex: Embalagem danificada não registrada."
                 value={justificativaAjuste}
                 onChangeText={setJustificativaAjuste}
@@ -773,8 +868,28 @@ export default function AuditScreen() {
               </View>
             </ScrollView>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalAjusteVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

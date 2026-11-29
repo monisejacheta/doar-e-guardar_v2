@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   SafeAreaView,
   ScrollView,
@@ -15,6 +14,13 @@ import { Feather } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { requisicaoApi } from '../services/api';
 import { AppInput } from '../components/common/AppInput';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  EstadoModalValidacao,
+  criarEstadoAvisoModal,
+  criarEstadoErroValidacao,
+} from '../utils/formValidation';
 import {
   CategoriaAlimentoItem,
   alternarVisibilidadeCategoria,
@@ -34,6 +40,11 @@ export default function SettingsCategoriesScreen() {
   const [modalVisivel, setModalVisivel] = useState(false);
   const [nomeNovaCategoria, setNomeNovaCategoria] = useState('');
   const [salvandoCategoria, setSalvandoCategoria] = useState(false);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const carregarDados = useCallback(async () => {
     setCarregando(true);
@@ -83,8 +94,17 @@ export default function SettingsCategoriesScreen() {
 
   const adicionarNovaCategoria = async () => {
     const limpa = nomeNovaCategoria.trim();
-    if (limpa.length < 2) {
-      Alert.alert('Nome inválido', 'Informe pelo menos 2 caracteres para a nova categoria.');
+    if (!limpa || limpa.length < 2) {
+      setModalValidacao(
+        criarEstadoErroValidacao([
+          {
+            campo: 'Nome da Categoria',
+            detalhe: !limpa
+              ? 'Informe o nome da categoria para cadastrar.'
+              : 'Informe pelo menos 2 caracteres para a nova categoria.',
+          },
+        ])
+      );
       return;
     }
 
@@ -92,7 +112,13 @@ export default function SettingsCategoriesScreen() {
     try {
       const res = await criarEPersistirCategoria(limpa);
       if (!res.sucesso) {
-        Alert.alert('Atenção', res.mensagem || 'Não foi possível criar a categoria.');
+        setModalValidacao(
+          criarEstadoAvisoModal(
+            'Atenção',
+            res.mensagem || 'Não foi possível criar a categoria.',
+            'aviso'
+          )
+        );
         return;
       }
 
@@ -133,7 +159,7 @@ export default function SettingsCategoriesScreen() {
   const listaExibida = mostrarOcultas ? categorias : categoriasVisiveis;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }}>
         <TouchableOpacity
           accessible={true}
@@ -349,7 +375,13 @@ export default function SettingsCategoriesScreen() {
         visible={modalVisivel}
         transparent
         animationType="fade"
-        onRequestClose={() => setModalVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalVisivel(false);
+        }}
       >
         <View
           style={{
@@ -380,7 +412,10 @@ export default function SettingsCategoriesScreen() {
                 Nova Categoria
               </Text>
               <TouchableOpacity
-                onPress={() => setModalVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalVisivel(false);
+                }}
                 style={{
                   minWidth: 48,
                   minHeight: 48,
@@ -403,7 +438,10 @@ export default function SettingsCategoriesScreen() {
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
               <TouchableOpacity
-                onPress={() => setModalVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalVisivel(false);
+                }}
                 disabled={salvandoCategoria}
                 style={{
                   flex: 1,
@@ -442,8 +480,28 @@ export default function SettingsCategoriesScreen() {
               </TouchableOpacity>
             </View>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
+
+      <ValidationAlertModal
+        visible={modalValidacao.visivel && !modalVisivel}
+        titulo={modalValidacao.titulo}
+        subtitulo={modalValidacao.subtitulo}
+        mensagem={modalValidacao.mensagem}
+        erros={modalValidacao.erros}
+        tipo={modalValidacao.tipo}
+        onClose={fecharModalValidacao}
+      />
     </SafeAreaView>
   );
 }

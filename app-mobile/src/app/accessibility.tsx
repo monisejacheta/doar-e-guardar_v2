@@ -1,12 +1,11 @@
 // src/app/accessibility.tsx
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Text,
   View,
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Switch,
   Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -20,13 +19,10 @@ export default function AccessibilityScreen() {
   const roteador = useRouter();
   const { theme, tokens, mode, setMode, fontScale, setFontScale } = useAppTheme();
 
-  const [leitorTelaAtivo, setLeitorTelaAtivo] = useState(true);
-  const [comandoVozAtivo, setComandoVozAtivo] = useState(true);
-
   const opcoesFonte = [
-    { rotulo: 'Normal (100%)', valor: 1.0 },
-    { rotulo: 'Grande (125%)', valor: 1.25 },
-    { rotulo: 'Extra (150%)', valor: 1.5 },
+    { rotulo: 'Normal', valor: 1.0 },
+    { rotulo: 'Grande', valor: 1.25 },
+    { rotulo: 'Extra', valor: 1.5 },
   ];
 
   const salvarPreferencias = () => {
@@ -38,7 +34,7 @@ export default function AccessibilityScreen() {
   };
 
   return (
-    <SafeAreaView style={[estilosAccessibility.container, { backgroundColor: 'transparent' }]}>
+    <SafeAreaView style={[estilosAccessibility.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={estilosAccessibility.rolagem}>
         <TouchableOpacity
           accessible={true}
@@ -69,11 +65,11 @@ export default function AccessibilityScreen() {
               { color: theme.subtext, fontSize: tokens.typography.fontSize.sm * fontScale },
             ]}
           >
-            Ajuste o tamanho das letras, o contraste de cores e os recursos de voz para facilitar o seu uso.
+            Ajuste o tamanho das letras e o contraste de cores.
           </Text>
         </View>
 
-        {/* 1. Tamanho da Fonte (Tela 2.3.3 - Tarefa 04 do Teste Beta) */}
+        {/* Tamanho da Fonte */}
         <View
           style={[
             estilosAccessibility.secaoCard,
@@ -86,7 +82,7 @@ export default function AccessibilityScreen() {
               { color: theme.text, fontSize: tokens.typography.fontSize.md * fontScale },
             ]}
           >
-            1. Tamanho da Letra
+            Tamanho da Letra
           </Text>
           <Text
             style={[
@@ -133,7 +129,7 @@ export default function AccessibilityScreen() {
           </View>
         </View>
 
-        {/* 2. Modos de Cor: Alto Contraste e Modo Escuro (Telas 2.3.4 e 2.3.5) */}
+        {/* Modos de Cor: Modo Claro e Modo Escuro */}
         <View
           style={[
             estilosAccessibility.secaoCard,
@@ -146,7 +142,7 @@ export default function AccessibilityScreen() {
               { color: theme.text, fontSize: tokens.typography.fontSize.md * fontScale },
             ]}
           >
-            2. Contraste e Cores da Tela
+            Contraste e Cores da Tela
           </Text>
           <Text
             style={[
@@ -159,9 +155,8 @@ export default function AccessibilityScreen() {
 
           <View style={estilosAccessibility.gradeModosVisuais}>
             {[
-              { id: 'light', nome: 'Modo Claro Padrão (Azul e Verde)' },
-              { id: 'high-contrast', nome: 'Alto Contraste (Letras Mais Fortes)' },
-              { id: 'dark', nome: 'Modo Escuro (Descanso para os Olhos)' },
+              { id: 'light', nome: 'Modo Claro' },
+              { id: 'dark', nome: 'Modo Escuro' },
             ].map((item) => {
               const ativo = mode === item.id;
               return (
@@ -199,67 +194,6 @@ export default function AccessibilityScreen() {
                 </TouchableOpacity>
               );
             })}
-          </View>
-        </View>
-
-        {/* 3. Leitor de Tela e Comando de Voz (Telas 2.3.1 e 2.3.2) */}
-        <View
-          style={[
-            estilosAccessibility.secaoCard,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Text
-            style={[
-              estilosAccessibility.tituloSecao,
-              { color: theme.text, fontSize: tokens.typography.fontSize.md * fontScale },
-            ]}
-          >
-            3. Assistência de Leitura e Voz
-          </Text>
-
-          <View style={[estilosAccessibility.linhaSwitch, { borderBottomColor: theme.border }]}>
-            <View style={estilosAccessibility.infoSwitch}>
-              <Text
-                style={[
-                  estilosAccessibility.tituloSwitch,
-                  { color: theme.text, fontSize: tokens.typography.fontSize.sm * fontScale },
-                ]}
-              >
-                Descrições para Leitor de Tela
-              </Text>
-              <Text style={{ color: theme.subtext, fontSize: 12 * fontScale }}>
-                Otimiza rótulos detalhados para TalkBack e VoiceOver.
-              </Text>
-            </View>
-            <Switch
-              value={leitorTelaAtivo}
-              onValueChange={setLeitorTelaAtivo}
-              trackColor={{ false: theme.border, true: theme.secondary }}
-              accessibilityLabel="Ativar descrições detalhadas para leitor de tela"
-            />
-          </View>
-
-          <View style={[estilosAccessibility.linhaSwitch, { borderBottomWidth: 0 }]}>
-            <View style={estilosAccessibility.infoSwitch}>
-              <Text
-                style={[
-                  estilosAccessibility.tituloSwitch,
-                  { color: theme.text, fontSize: tokens.typography.fontSize.sm * fontScale },
-                ]}
-              >
-                Navegação e Ditado por Voz
-              </Text>
-              <Text style={{ color: theme.subtext, fontSize: 12 * fontScale }}>
-                Permite conversar por voz com a assistente Dora e preencher campos.
-              </Text>
-            </View>
-            <Switch
-              value={comandoVozAtivo}
-              onValueChange={setComandoVozAtivo}
-              trackColor={{ false: theme.border, true: theme.secondary }}
-              accessibilityLabel="Ativar navegação e ditado por comando de voz"
-            />
           </View>
         </View>
 

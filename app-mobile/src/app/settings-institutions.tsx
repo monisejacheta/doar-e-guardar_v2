@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   SafeAreaView,
   ScrollView,
@@ -17,7 +16,17 @@ import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppDateInput } from '../components/common/AppDateInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { formatarDataDDMMAAAA } from '../utils/dateValidation';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoErroValidacao,
+  validarCnpjDigitos,
+  validarDataRealDDMMAAAA,
+  validarTelefoneDigitos,
+} from '../utils/formValidation';
 import {
   InstituicaoRegistro,
   excluirInstituicao,
@@ -50,6 +59,11 @@ export default function SettingsInstitutionsScreen() {
 
   // Modal Confirmar Exclusão
   const [alvoExclusao, setAlvoExclusao] = useState<InstituicaoRegistro | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const carregarLista = useCallback(async () => {
     setCarregando(true);
@@ -97,8 +111,44 @@ export default function SettingsInstitutionsScreen() {
   };
 
   const lidarSalvar = async () => {
-    if (!nomeFantasia.trim()) {
-      Alert.alert('Campo obrigatório', 'Informe o nome fantasia ou nome da unidade.');
+    const erros: ErroValidacaoCampo[] = [];
+    const fantasiaLimpa = nomeFantasia.trim();
+
+    if (!fantasiaLimpa) {
+      erros.push({
+        campo: 'Nome Fantasia / Unidade',
+        detalhe: 'Informe o nome fantasia ou nome da unidade.',
+      });
+    } else if (fantasiaLimpa.length < 2) {
+      erros.push({
+        campo: 'Nome Fantasia / Unidade',
+        detalhe: 'Informe pelo menos 2 caracteres.',
+      });
+    }
+
+    if (cnpj.trim() && !validarCnpjDigitos(cnpj)) {
+      erros.push({
+        campo: 'CNPJ',
+        detalhe: 'CNPJ inválido. Informe 14 dígitos numéricos válidos.',
+      });
+    }
+
+    if (telefone.trim() && !validarTelefoneDigitos(telefone)) {
+      erros.push({
+        campo: 'Telefone',
+        detalhe: 'Telefone inválido. Informe DDD + número (10 ou 11 dígitos).',
+      });
+    }
+
+    if (dataFundacao.trim() && !validarDataRealDDMMAAAA(dataFundacao)) {
+      erros.push({
+        campo: 'Data de Fundação / Convênio',
+        detalhe: 'Data inválida. Utilize o formato DD/MM/AAAA com dia e mês reais.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
@@ -132,7 +182,7 @@ export default function SettingsInstitutionsScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }}>
         <TouchableOpacity
           accessible={true}
@@ -324,7 +374,13 @@ export default function SettingsInstitutionsScreen() {
         visible={modalFormVisivel}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalFormVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalFormVisivel(false);
+        }}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', padding: 16 }}>
           <View
@@ -342,7 +398,10 @@ export default function SettingsInstitutionsScreen() {
                 {idEdicao ? 'Editar Instituição' : 'Nova Instituição'}
               </Text>
               <TouchableOpacity
-                onPress={() => setModalFormVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalFormVisivel(false);
+                }}
                 style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar formulário"
@@ -461,6 +520,16 @@ export default function SettingsInstitutionsScreen() {
               />
             </ScrollView>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 

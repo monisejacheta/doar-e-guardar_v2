@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   SafeAreaView,
   ScrollView,
@@ -17,7 +16,19 @@ import { useAppTheme } from '../context/ThemeContext';
 import { AppInput } from '../components/common/AppInput';
 import { AppDateInput } from '../components/common/AppDateInput';
 import { AppButton } from '../components/common/AppButton';
+import { ValidationAlertModal } from '../components/common/ValidationAlertModal';
 import { formatarDataDDMMAAAA } from '../utils/dateValidation';
+import {
+  ESTADO_MODAL_VALIDACAO_INICIAL,
+  ErroValidacaoCampo,
+  EstadoModalValidacao,
+  criarEstadoErroValidacao,
+  validarCnpjDigitos,
+  validarCpfDigitos,
+  validarDataRealDDMMAAAA,
+  validarEmailFormato,
+  validarTelefoneDigitos,
+} from '../utils/formValidation';
 import {
   DoadorRegistro,
   excluirDoador,
@@ -47,6 +58,11 @@ export default function SettingsDonorsScreen() {
 
   // Modal Confirmar Exclusão
   const [alvoExclusao, setAlvoExclusao] = useState<DoadorRegistro | null>(null);
+  const [modalValidacao, setModalValidacao] = useState<EstadoModalValidacao>(
+    ESTADO_MODAL_VALIDACAO_INICIAL
+  );
+
+  const fecharModalValidacao = () => setModalValidacao(ESTADO_MODAL_VALIDACAO_INICIAL);
 
   const carregarLista = useCallback(async () => {
     setCarregando(true);
@@ -92,8 +108,58 @@ export default function SettingsDonorsScreen() {
   };
 
   const lidarSalvar = async () => {
-    if (!nomeCompleto.trim()) {
-      Alert.alert('Campo obrigatório', 'Informe o nome completo ou razão social do doador.');
+    const erros: ErroValidacaoCampo[] = [];
+    const nomeLimpo = nomeCompleto.trim();
+
+    if (!nomeLimpo) {
+      erros.push({
+        campo: 'Nome Completo ou Razão Social',
+        detalhe: 'Informe o nome completo ou razão social do doador.',
+      });
+    } else if (nomeLimpo.length < 2) {
+      erros.push({
+        campo: 'Nome Completo ou Razão Social',
+        detalhe: 'Informe pelo menos 2 caracteres.',
+      });
+    }
+
+    if (documento.trim()) {
+      if (tipo === 'PJ' && !validarCnpjDigitos(documento)) {
+        erros.push({
+          campo: 'CNPJ',
+          detalhe: 'CNPJ inválido. Informe 14 dígitos numéricos válidos.',
+        });
+      } else if (tipo === 'PF' && !validarCpfDigitos(documento)) {
+        erros.push({
+          campo: 'CPF',
+          detalhe: 'CPF inválido. Informe 11 dígitos numéricos válidos.',
+        });
+      }
+    }
+
+    if (telefone.trim() && !validarTelefoneDigitos(telefone)) {
+      erros.push({
+        campo: 'Telefone / WhatsApp',
+        detalhe: 'Telefone inválido. Informe DDD + número (10 ou 11 dígitos).',
+      });
+    }
+
+    if (email.trim() && !validarEmailFormato(email)) {
+      erros.push({
+        campo: 'E-mail de Contato',
+        detalhe: 'Formato de e-mail inválido. Utilize o formato contato@exemplo.com.',
+      });
+    }
+
+    if (dataCadastro.trim() && !validarDataRealDDMMAAAA(dataCadastro)) {
+      erros.push({
+        campo: 'Data de Cadastro',
+        detalhe: 'Data inválida. Utilize o formato DD/MM/AAAA com dia e mês reais.',
+      });
+    }
+
+    if (erros.length > 0) {
+      setModalValidacao(criarEstadoErroValidacao(erros));
       return;
     }
 
@@ -126,7 +192,7 @@ export default function SettingsDonorsScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: 'transparent' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 110 }}>
         <TouchableOpacity
           accessible={true}
@@ -314,7 +380,13 @@ export default function SettingsDonorsScreen() {
         visible={modalFormVisivel}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalFormVisivel(false)}
+        onRequestClose={() => {
+          if (modalValidacao.visivel) {
+            fecharModalValidacao();
+            return;
+          }
+          setModalFormVisivel(false);
+        }}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', padding: 16 }}>
           <View
@@ -332,7 +404,10 @@ export default function SettingsDonorsScreen() {
                 {idEdicao ? 'Editar Doador' : 'Novo Doador'}
               </Text>
               <TouchableOpacity
-                onPress={() => setModalFormVisivel(false)}
+                onPress={() => {
+                  fecharModalValidacao();
+                  setModalFormVisivel(false);
+                }}
                 style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar formulário"
@@ -446,6 +521,16 @@ export default function SettingsDonorsScreen() {
               />
             </ScrollView>
           </View>
+          <ValidationAlertModal
+            inlineOverlay={true}
+            visible={modalValidacao.visivel}
+            titulo={modalValidacao.titulo}
+            subtitulo={modalValidacao.subtitulo}
+            mensagem={modalValidacao.mensagem}
+            erros={modalValidacao.erros}
+            tipo={modalValidacao.tipo}
+            onClose={fecharModalValidacao}
+          />
         </View>
       </Modal>
 
