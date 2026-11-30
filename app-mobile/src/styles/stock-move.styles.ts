@@ -270,6 +270,7 @@ export const estilosStockMove = StyleSheet.create({
     elevation: 4,
   },
   modalConteudoBox: {
+    flexShrink: 1,
     padding: 16,
     paddingTop: 12,
   },

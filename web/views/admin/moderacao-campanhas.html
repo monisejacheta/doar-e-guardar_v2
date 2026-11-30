@@ -91,9 +91,24 @@
 
     <div id="feedback-moderacao" class="hidden p-3 rounded-xl border font-semibold text-xs flex items-center justify-between gap-3"></div>
 
+    <!-- Barra discreta de resumo e alternância de visualização -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+      <span id="resumo-contagem-campanhas" class="text-[11px] font-semibold text-slate-500">Carregando campanhas...</span>
+      <div class="inline-flex items-center p-0.5 rounded-lg bg-white border border-slate-200 shadow-sm" role="group" aria-label="Modo de visualização das campanhas">
+        <button type="button" id="btn-view-grid" onclick="alterarVisualizacaoCampanhas('grid')" aria-pressed="true" title="Visualização em grade (cards)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-pastelBlue text-brandBlue">
+          <i class="ph-bold ph-squares-four text-xs"></i>
+          <span>Grade</span>
+        </button>
+        <button type="button" id="btn-view-lista" onclick="alterarVisualizacaoCampanhas('lista')" aria-pressed="false" title="Visualização em lista" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition text-slate-500 hover:text-brandBlue">
+          <i class="ph-bold ph-list-bullets text-xs"></i>
+          <span>Lista</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Lista de Cards de Campanhas -->
-    <section id="lista-campanhas-moderacao" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
-      <div class="lg:col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center text-brandBlue font-semibold text-xs">
+    <section id="lista-campanhas-moderacao" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch auto-rows-fr">
+      <div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-brandBlue font-semibold text-xs">
         <i class="ph ph-spinner-gap text-2xl animate-spin inline-block mb-1"></i><br>
         Carregando campanhas...
       </div>
@@ -247,7 +262,7 @@
   </div>
 
   <script src="../../public/js/admin.js?v=11"></script>
-  <script src="../../public/js/admin-campanhas.js?v=11"></script>
+  <script src="../../public/js/admin-campanhas.js?v=12"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       renderizarSidebarAdmin('moderacao-campanhas');

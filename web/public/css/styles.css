@@ -46,10 +46,16 @@ html.high-contrast tbody tr:hover {
 html.high-contrast div[class*="bg-white"],
 html.high-contrast div[class*="bg-slate-50"],
 html.high-contrast div[class*="bg-slate-100"],
-html.high-contrast label[class*="bg-slate-50"] {
+html.high-contrast label[class*="bg-slate-50"],
+html.high-contrast a[class*="bg-slate-50"] {
   background-color: #1e293b !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
+}
+
+html.high-contrast a[class*="bg-slate-50"]:hover {
+  background-color: #273549 !important;
+  border-color: #34d399 !important;
 }
 
 html.high-contrast div[class*="bg-pastelBlue"],
@@ -270,3 +276,58 @@ html.high-contrast label[class*="bg-pastelGreen"] span {
 html.high-contrast ::-webkit-scrollbar-track { background: #0f172a; }
 html.high-contrast ::-webkit-scrollbar-thumb { background: #334155; }
 html.high-contrast ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* Aviso em destaque de opt-out manual (LGPD) em alto contraste */
+html.high-contrast .aviso-optout-manual,
+html.high-contrast div[class*="bg-amber-50"],
+html.high-contrast p[class*="bg-amber-50"] {
+  background-color: #451a03 !important;
+  border-color: #f59e0b !important;
+  color: #fef3c7 !important;
+}
+
+html.high-contrast .aviso-optout-manual h2,
+html.high-contrast .aviso-optout-manual p,
+html.high-contrast .aviso-optout-manual strong,
+html.high-contrast p[class*="bg-amber-50"] span,
+html.high-contrast p[class*="bg-amber-50"] i {
+  color: #fef3c7 !important;
+}
+
+html.high-contrast .aviso-optout-manual .aviso-optout-icone {
+  background-color: #78350f !important;
+  border-color: #f59e0b !important;
+  color: #fde68a !important;
+}
+
+html.high-contrast .aviso-optout-manual .aviso-optout-icone i {
+  color: #fde68a !important;
+}
+
+html.high-contrast .aviso-optout-manual .aviso-optout-badge {
+  background-color: #78350f !important;
+  border: 1px solid #fbbf24 !important;
+  color: #fde68a !important;
+}
+
+html.high-contrast a.item-destinatario-multiplo span.acao-wpp-multiplo.bg-emerald-700 {
+  background-color: #047857 !important;
+  color: #ecfdf5 !important;
+}
+
+html.high-contrast a.item-destinatario-multiplo span.acao-wpp-multiplo.bg-slate-200 {
+  background-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.high-contrast a.item-destinatario-multiplo span.status-envio-multiplo.bg-pastelGreen {
+  background-color: #064e3b !important;
+  border-color: #10b981 !important;
+  color: #d1fae5 !important;
+}
+
+html.high-contrast a.item-destinatario-multiplo span.status-envio-multiplo.bg-pastelYellow {
+  background-color: #78350f !important;
+  border-color: #f59e0b !important;
+  color: #fef3c7 !important;
+}

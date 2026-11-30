@@ -11,8 +11,110 @@ if (typeof window.escaparHtml !== 'function') {
   };
 }
 
+function escaparAttr(texto) {
+  return String(texto ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+const CHAVE_VIEW_MODO_CAMPANHAS = 'dg_admin_campanhas_view';
 let campanhasCache = [];
 let filtroStatusAtual = 'TODAS';
+let modoVisualizacaoCampanhas = 'grid';
+try {
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(CHAVE_VIEW_MODO_CAMPANHAS) === 'lista') {
+    modoVisualizacaoCampanhas = 'lista';
+  }
+} catch (_) {
+  modoVisualizacaoCampanhas = 'grid';
+}
+
+function atualizarBotoesVisualizacaoCampanhas() {
+  const btnGrid = document.getElementById('btn-view-grid');
+  const btnLista = document.getElementById('btn-view-lista');
+  const ehGrid = modoVisualizacaoCampanhas === 'grid';
+
+  if (btnGrid) {
+    btnGrid.setAttribute('aria-pressed', ehGrid ? 'true' : 'false');
+    btnGrid.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] transition ${
+      ehGrid ? 'bg-pastelBlue text-brandBlue font-bold' : 'text-slate-500 hover:text-brandBlue font-semibold'
+    }`;
+  }
+  if (btnLista) {
+    btnLista.setAttribute('aria-pressed', ehGrid ? 'false' : 'true');
+    btnLista.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] transition ${
+      !ehGrid ? 'bg-pastelBlue text-brandBlue font-bold' : 'text-slate-500 hover:text-brandBlue font-semibold'
+    }`;
+  }
+}
+
+function alterarVisualizacaoCampanhas(modo) {
+  modoVisualizacaoCampanhas = modo === 'lista' ? 'lista' : 'grid';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CHAVE_VIEW_MODO_CAMPANHAS, modoVisualizacaoCampanhas);
+    }
+  } catch (_) {
+    // Ignora falha de armazenamento local
+  }
+  atualizarBotoesVisualizacaoCampanhas();
+  renderizarCardsCampanhas();
+}
+
+function extrairLocaisColetaModeracao(camp) {
+  const coletasDiretas = String(camp?.coletas || '').trim();
+  if (coletasDiretas) {
+    const lista = coletasDiretas.split('|').map((s) => s.trim()).filter(Boolean);
+    if (lista.length > 0) return lista;
+  }
+
+  const itensTexto = String(camp?.itens_necessarios || '');
+  const matchColetas = itensTexto.match(/\[COLETAS:(.*?)\]/i);
+  if (matchColetas && matchColetas[1].trim()) {
+    const lista = matchColetas[1].split('|').map((s) => s.trim()).filter(Boolean);
+    if (lista.length > 0) return lista;
+  }
+
+  const desc = String(camp?.descricao || camp?.objetivo_descricao_campanha || '').trim();
+  const matchDesc = desc.match(/(?:^|\n|\s)(?:Pontos?\s+de\s+Coleta|Locais?\s+de\s+Coleta|Pontos?\s+de\s+Entrega|Locais?\s+de\s+Entrega)\s*:\s*([^\n]+)/i);
+  if (matchDesc && matchDesc[1].trim()) {
+    const lista = matchDesc[1].split(/[;|]/).map((s) => s.trim()).filter(Boolean);
+    if (lista.length > 0) return lista;
+  }
+
+  return ['Casa da Criança — R. Silvio Galizoni, 238 - Cubatão, Itapira - SP, 13972-340'];
+}
+
+function limparDescricaoModeracao(camp) {
+  const limpa = String(camp?.descricao || camp?.objetivo_descricao_campanha || '')
+    .replace(/(?:^|\n)\s*(?:Pontos?\s+de\s+Coleta|Locais?\s+de\s+Coleta|Pontos?\s+de\s+Entrega|Locais?\s+de\s+Entrega)\s*:\s*[^\n]*/gi, '')
+    .replace(/\s*(?:Pontos?\s+de\s+Coleta|Locais?\s+de\s+Coleta|Pontos?\s+de\s+Entrega|Locais?\s+de\s+Entrega)\s*:\s*[^\n]*$/i, '')
+    .trim();
+  return limpa || 'Campanha de arrecadação de alimentos.';
+}
+
+function renderizarBlocoLocaisColeta(locaisColeta, compacto = false) {
+  const lista = Array.isArray(locaisColeta) && locaisColeta.length > 0
+    ? locaisColeta
+    : ['Casa da Criança — R. Silvio Galizoni, 238 - Cubatão, Itapira - SP, 13972-340'];
+
+  return `
+    <div class="pt-1.5 border-t border-slate-100 space-y-1">
+      <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400 block">${lista.length > 1 ? 'Locais de Coleta' : 'Local de Coleta'}</span>
+      <ul class="space-y-1 ${compacto ? 'max-h-20 overflow-y-auto pr-0.5' : ''}">
+        ${lista.map((loc) => `
+          <li class="flex items-start gap-1.5 text-xs text-slate-700 font-medium leading-snug">
+            <i class="ph-fill ph-house text-brandBlue text-sm mt-0.5 shrink-0" aria-hidden="true"></i>
+            <span class="break-words">${escaparHtml(loc)}</span>
+          </li>
+        `).join('')}
+      </ul>
+    </div>
+  `;
+}
 
 function mostrarFeedbackModeracao(msg, sucesso = true) {
   const el = document.getElementById('feedback-moderacao');
@@ -30,6 +132,7 @@ function mostrarFeedbackModeracao(msg, sucesso = true) {
 async function carregarTelaModeracao() {
   const icone = document.getElementById('icone-sync-campanhas');
   if (icone) icone.classList.add('animate-spin');
+  atualizarBotoesVisualizacaoCampanhas();
   try {
     campanhasCache = await carregarCampanhasReconciliadas();
     atualizarContadoresStatus();
@@ -93,13 +196,19 @@ function formatarResumoDesempenhoMeta(camp) {
 
 function renderizarCardsCampanhas() {
   const container = document.getElementById('lista-campanhas-moderacao');
+  const resumoEl = document.getElementById('resumo-contagem-campanhas');
   const lista = filtroStatusAtual === 'TODAS'
     ? campanhasCache
     : campanhasCache.filter((c) => c.status === filtroStatusAtual);
 
+  if (resumoEl) {
+    resumoEl.textContent = `Exibindo ${lista.length} campanha(s)`;
+  }
+
   if (lista.length === 0) {
+    container.className = 'grid grid-cols-1 gap-4';
     container.innerHTML = `
-      <div class="lg:col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-1.5 shadow-sm">
+      <div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-1.5 shadow-sm">
         <i class="ph ph-folder-open text-3xl text-slate-400"></i>
         <p class="text-sm font-bold text-brandBlue">Nenhuma campanha encontrada neste filtro.</p>
         <p class="text-xs text-slate-500">Crie uma nova campanha ou escolha outro status acima.</p>
@@ -108,7 +217,14 @@ function renderizarCardsCampanhas() {
     return;
   }
 
+  const ehLista = modoVisualizacaoCampanhas === 'lista';
+  container.className = ehLista
+    ? 'flex flex-col gap-3'
+    : 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch auto-rows-fr';
+
   container.innerHTML = lista.map((camp) => {
+    const idAttr = escaparAttr(camp.idCampanha);
+    const tituloAttr = escaparAttr(camp.titulo);
     const progressoBarra = Math.min(100, camp.percentualAtingido);
     let badgeStatus = '';
     if (camp.status === 'pendente') {
@@ -132,29 +248,29 @@ function renderizarCardsCampanhas() {
     const blocoParecer = camp.parecerTecnico ? `
       <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
         <span class="font-bold text-brandBlue block mb-0.5">Observação:</span>
-        <p class="text-slate-600 break-words">${escaparHtml(camp.parecerTecnico)}</p>
+        <p class="text-slate-600 break-words ${ehLista ? '' : 'max-h-16 overflow-y-auto pr-0.5'}">${escaparHtml(camp.parecerTecnico)}</p>
       </div>
     ` : '';
 
     let botoesAcao = '';
     if (camp.status === 'pendente') {
       botoesAcao = `
-        <button type="button" onclick="aprovarCampanhaDireto('${escaparHtml(camp.idCampanha)}')" class="flex-1 py-1.5 px-3 rounded-lg bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 border border-emerald-200 font-bold text-xs inline-flex items-center justify-center gap-1 transition">
+        <button type="button" data-campanha-id="${idAttr}" onclick="aprovarCampanhaDireto(this.dataset.campanhaId)" class="flex-1 py-1.5 px-3 rounded-lg bg-pastelGreen hover:bg-[#b5ead5] text-emerald-900 border border-emerald-200 font-bold text-xs inline-flex items-center justify-center gap-1 transition">
           <i class="ph-bold ph-check-circle"></i> Aprovar
         </button>
-        <button type="button" onclick="abrirModalReprovacao('${escaparHtml(camp.idCampanha)}')" class="flex-1 py-1.5 px-3 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs inline-flex items-center justify-center gap-1 transition">
+        <button type="button" data-campanha-id="${idAttr}" onclick="abrirModalReprovacao(this.dataset.campanhaId)" class="flex-1 py-1.5 px-3 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs inline-flex items-center justify-center gap-1 transition">
           <i class="ph-bold ph-x-circle"></i> Recusar
         </button>
       `;
     } else if (camp.status === 'aprovada') {
       botoesAcao = `
-        <button type="button" onclick="abrirModalBaixaCampanha('${escaparHtml(camp.idCampanha)}')" class="flex-1 py-1.5 px-3 rounded-lg bg-brandBlue hover:bg-blue-900 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 transition">
+        <button type="button" data-campanha-id="${idAttr}" onclick="abrirModalBaixaCampanha(this.dataset.campanhaId)" class="flex-1 py-1.5 px-3 rounded-lg bg-brandBlue hover:bg-blue-900 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 transition">
           <i class="ph-bold ph-check-square-offset"></i> Dar Baixa / Confirmar Recebimento
         </button>
       `;
     } else {
       botoesAcao = `
-        <button type="button" onclick="aprovarCampanhaDireto('${escaparHtml(camp.idCampanha)}')" class="flex-1 py-1.5 px-3 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs transition">
+        <button type="button" data-campanha-id="${idAttr}" onclick="aprovarCampanhaDireto(this.dataset.campanhaId)" class="flex-1 py-1.5 px-3 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs transition">
           Reabrir Campanha
         </button>
       `;
@@ -165,7 +281,7 @@ function renderizarCardsCampanhas() {
       : [{ nome: camp.itemFoco, meta: camp.metaUnidades, recebido: camp.arrecadadoUnidades }];
     const multiItens = itens.length > 1;
     const listaItensHtml = multiItens ? `
-      <ul class="space-y-1 pt-1 border-t border-blue-100/80">
+      <ul class="space-y-1 pt-1 border-t border-blue-100/80 max-h-24 overflow-y-auto pr-0.5">
         ${itens.map((it) => {
           const temValor = typeof it.recebido === 'number';
           const statusItem = temValor
@@ -184,38 +300,79 @@ function renderizarCardsCampanhas() {
       </ul>
     ` : '';
 
+    const locaisColeta = extrairLocaisColetaModeracao(camp);
+    const descricaoLimpa = limparDescricaoModeracao(camp);
+
+    const blocoProgressoItens = `
+      <div class="p-3 rounded-xl bg-pastelBlue/30 border border-pastelBlue space-y-1.5 ${ehLista ? '' : 'mt-auto'}">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-slate-700 min-w-0 truncate">${multiItens ? `Itens (${itens.length})` : `Item: <strong class="text-brandBlue">${escaparHtml(camp.itemFoco)}</strong>`}</span>
+          <span class="font-bold text-brandBlue shrink-0">${camp.arrecadadoUnidades} / ${camp.metaUnidades} un. (${camp.percentualAtingido}%)</span>
+        </div>
+        <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-blue-100">
+          <div class="h-full ${camp.arrecadadoUnidades >= camp.metaUnidades ? 'bg-emerald-600' : 'bg-brandBlue'} rounded-full" style="width: ${progressoBarra}%"></div>
+        </div>
+        ${listaItensHtml}
+        <p class="text-[11px] font-medium text-slate-500 truncate">Responsável: <strong class="text-slate-700">${escaparHtml(camp.criadorNome)}</strong></p>
+      </div>
+    `;
+
+    if (ehLista) {
+      return `
+        <article class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Término: ${formatarDataBr(camp.dataLimite)}</span>
+                <h3 class="text-sm font-bold text-brandBlue leading-snug break-words">${escaparHtml(camp.titulo)}</h3>
+              </div>
+              ${badgeStatus}
+            </div>
+
+            <p class="text-xs text-slate-600 leading-relaxed break-words">${escaparHtml(descricaoLimpa)}</p>
+
+            ${renderizarBlocoLocaisColeta(locaisColeta, false)}
+            ${blocoDesempenhoFinal}
+            ${blocoParecer}
+          </div>
+
+          <div class="lg:w-64 xl:w-72 shrink-0">
+            ${blocoProgressoItens}
+          </div>
+
+          <div class="flex flex-row lg:flex-col items-stretch gap-2 lg:w-48 shrink-0">
+            ${botoesAcao}
+            <button type="button" data-campanha-id="${idAttr}" data-campanha-titulo="${tituloAttr}" onclick="confirmarExclusaoCampanha(this.dataset.campanhaId, this.dataset.campanhaTitulo)" class="h-8 px-3 rounded-lg bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-700 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition shrink-0" title="Excluir Campanha">
+              <i class="ph-bold ph-trash"></i>
+              <span class="hidden lg:inline">Excluir</span>
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
     return `
-      <article class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between space-y-3">
-        <div class="space-y-2.5">
+      <article class="h-full bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+        <div class="flex-1 flex flex-col gap-2.5 min-w-0">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
               <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Término: ${formatarDataBr(camp.dataLimite)}</span>
-              <h3 class="text-sm font-bold text-brandBlue leading-snug break-words">${escaparHtml(camp.titulo)}</h3>
+              <h3 class="text-sm font-bold text-brandBlue leading-snug break-words line-clamp-2 min-h-[2.5rem]" title="${tituloAttr}">${escaparHtml(camp.titulo)}</h3>
             </div>
             ${badgeStatus}
           </div>
 
-          <p class="text-xs text-slate-600 leading-relaxed break-words">${escaparHtml(camp.descricao || 'Campanha de arrecadação de alimentos.')}</p>
+          <p class="text-xs text-slate-600 leading-relaxed break-words line-clamp-3" title="${escaparAttr(descricaoLimpa)}">${escaparHtml(descricaoLimpa)}</p>
 
-          <div class="p-3 rounded-xl bg-pastelBlue/30 border border-pastelBlue space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="font-semibold text-slate-700 min-w-0 truncate">${multiItens ? `Itens (${itens.length})` : `Item: <strong class="text-brandBlue">${escaparHtml(camp.itemFoco)}</strong>`}</span>
-              <span class="font-bold text-brandBlue shrink-0">${camp.arrecadadoUnidades} / ${camp.metaUnidades} un. (${camp.percentualAtingido}%)</span>
-            </div>
-            <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-blue-100">
-              <div class="h-full ${camp.arrecadadoUnidades >= camp.metaUnidades ? 'bg-emerald-600' : 'bg-brandBlue'} rounded-full" style="width: ${progressoBarra}%"></div>
-            </div>
-            ${listaItensHtml}
-            <p class="text-[11px] font-medium text-slate-500 truncate">Responsável: <strong class="text-slate-700">${escaparHtml(camp.criadorNome)}</strong></p>
-          </div>
-
+          ${renderizarBlocoLocaisColeta(locaisColeta, true)}
+          ${blocoProgressoItens}
           ${blocoDesempenhoFinal}
           ${blocoParecer}
         </div>
 
-        <div class="flex items-center gap-2 pt-2.5 border-t border-slate-100">
+        <div class="flex items-center gap-2 pt-2.5 border-t border-slate-100 shrink-0">
           ${botoesAcao}
-          <button type="button" onclick="confirmarExclusaoCampanha('${escaparHtml(camp.idCampanha)}', '${escaparHtml(camp.titulo)}')" class="w-9 h-8 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-700 font-bold text-xs transition shrink-0" title="Excluir Campanha">
+          <button type="button" data-campanha-id="${idAttr}" data-campanha-titulo="${tituloAttr}" onclick="confirmarExclusaoCampanha(this.dataset.campanhaId, this.dataset.campanhaTitulo)" class="w-9 h-8 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-red-100 text-slate-500 hover:text-red-700 font-bold text-xs transition shrink-0" title="Excluir Campanha">
             <i class="ph-bold ph-trash"></i>
           </button>
         </div>
@@ -620,6 +777,7 @@ async function confirmarExclusaoCampanha(idCampanha, titulo) {
 
 window.carregarTelaModeracao = carregarTelaModeracao;
 window.filtrarStatusCampanha = filtrarStatusCampanha;
+window.alterarVisualizacaoCampanhas = alterarVisualizacaoCampanhas;
 window.abrirModalNovaCampanha = abrirModalNovaCampanha;
 window.adicionarLinhaItemNovaCampanha = adicionarLinhaItemNovaCampanha;
 window.removerLinhaItemNovaCampanha = removerLinhaItemNovaCampanha;

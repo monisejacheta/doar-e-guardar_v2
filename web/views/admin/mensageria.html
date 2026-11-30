@@ -55,6 +55,23 @@
       </div>
     </header>
 
+    <!-- Aviso em Destaque: Opt-Out Manual (LGPD) -->
+    <div class="aviso-optout-manual p-4 rounded-2xl bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 shadow-sm flex items-start gap-3" role="alert">
+      <div class="aviso-optout-icone w-9 h-9 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+        <i class="ph-fill ph-warning-circle text-xl" aria-hidden="true"></i>
+      </div>
+      <div class="min-w-0 flex-1 space-y-1">
+        <h2 class="text-xs font-extrabold uppercase tracking-wide text-amber-950">
+          Atenção: Opt-out manual obrigatório (LGPD)
+        </h2>
+        <p class="text-xs text-amber-900 leading-relaxed">
+          O sistema <strong>não realiza o opt-out (cancelamento) automaticamente</strong> quando o usuário responde a palavra
+          <span class="aviso-optout-badge inline-block px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-extrabold text-[11px] tracking-wide">SAIR</span>
+          no WhatsApp. Quando um doador responder <strong>SAIR</strong>, o administrador deve <strong>desabilitar o consentimento manualmente</strong> na lista <strong>Doadores WhatsApp</strong> ao lado (botão verde/vermelho de status).
+        </p>
+      </div>
+    </div>
+
     <div id="feedback-mensageria" class="hidden p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between gap-3"></div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -111,6 +128,10 @@
             <p id="preview-corpo-msg" class="text-xs font-medium text-slate-800 whitespace-pre-line leading-relaxed"></p>
             <p class="text-[10px] font-bold text-emerald-900 pt-2 border-t border-emerald-300/70">
               Cláusula LGPD: "Mensagem enviada com base no seu consentimento. Para cancelar, responda 'SAIR'."
+            </p>
+            <p class="text-[10px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+              <i class="ph-fill ph-warning text-amber-600 text-xs shrink-0 mt-0.5" aria-hidden="true"></i>
+              <span>Lembrete: responder "SAIR" não desativa o envio automaticamente — o administrador deve desabilitar o doador manualmente na lista ao lado.</span>
             </p>
           </div>
 
@@ -214,7 +235,7 @@
     </div>
   </div>
 
-  <!-- MODAL ENVIO MÚLTIPLO WHATSAPP (FALLBACK CASO POP-UPS SEJAM BLOQUEADOS) -->
+  <!-- MODAL ENVIO INDIVIDUAL POR DOADOR NO WHATSAPP -->
   <div id="modal-envio-multiplo-wpp" class="hidden fixed inset-0 bg-brandBlue/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
     <div class="bg-white rounded-3xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 relative transform scale-95 transition-transform duration-300">
       <button type="button" onclick="fecharModal('modal-envio-multiplo-wpp')" aria-label="Fechar modal" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
@@ -224,12 +245,17 @@
       <div class="mb-4 pr-8">
         <h3 class="text-xl font-bold text-brandBlue flex items-center gap-2">
           <i class="ph-fill ph-whatsapp-logo text-emerald-600 text-2xl"></i>
-          <span>Envio para Múltiplos Doadores</span>
+          <span>Enviar Mensagem via WhatsApp</span>
         </h3>
         <p id="subtitulo-modal-multiplo-wpp" class="text-slate-500 text-xs mt-1"></p>
       </div>
 
-      <div id="lista-envio-multiplo-wpp" class="space-y-2 max-h-64 overflow-y-auto pr-1 mb-4"></div>
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <input type="text" id="busca-modal-envio-wpp" oninput="renderizarListaModalEnvioWpp()" placeholder="Filtrar doador..." class="flex-1 min-w-0 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brandBlue">
+        <span id="progresso-envio-multiplo-wpp" class="text-[11px] font-bold text-brandBlue bg-pastelBlue px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0">0 de 0 abertos</span>
+      </div>
+
+      <div id="lista-envio-multiplo-wpp" class="space-y-2 max-h-72 overflow-y-auto pr-1 mb-4"></div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
         <button type="button" id="btn-copiar-msg-multiplo" onclick="copiarMensagemMultiploWpp(this)" class="px-4 py-2 rounded-xl bg-pastelBlue hover:bg-blue-200 text-brandBlue font-bold text-xs inline-flex items-center gap-1.5 transition">
@@ -250,6 +276,9 @@
     let campanhasAtivasCache = [];
     let campanhasSelecionadasIds = new Set();
     const doadoresSelecionadosIds = new Set();
+    let destinatariosModalEnvio = [];
+    let textoModalEnvio = '';
+    const idsAbertosModalEnvio = new Set();
 
     function escaparAttr(texto) {
       return String(texto ?? '')
@@ -792,18 +821,35 @@
 
     function marcarDestinatarioEnviado(linkEl) {
       if (!linkEl) return;
-      const linha = linkEl.closest('.item-destinatario-multiplo');
-      const statusBadge = linha?.querySelector('.status-envio-multiplo');
+      const idDoador = String(linkEl.dataset.doadorId || '');
+      if (idDoador) {
+        idsAbertosModalEnvio.add(idDoador);
+      }
+
+      const statusBadge = linkEl.querySelector('.status-envio-multiplo');
       if (statusBadge) {
         statusBadge.textContent = 'Aberto';
         statusBadge.className = 'status-envio-multiplo text-[10px] font-bold px-2 py-0.5 rounded-md bg-pastelGreen text-emerald-900 border border-emerald-200';
       }
-      linkEl.classList.remove('bg-emerald-700', 'hover:bg-emerald-800', 'text-white');
-      linkEl.classList.add('bg-slate-200', 'text-slate-700');
+
+      const pillAcao = linkEl.querySelector('.acao-wpp-multiplo');
+      if (pillAcao) {
+        pillAcao.classList.remove('bg-emerald-700', 'text-white');
+        pillAcao.classList.add('bg-slate-200', 'text-slate-700');
+      }
+
+      atualizarProgressoModalEnvioWpp();
+    }
+
+    function atualizarProgressoModalEnvioWpp() {
+      const prog = document.getElementById('progresso-envio-multiplo-wpp');
+      if (prog) {
+        prog.textContent = `${idsAbertosModalEnvio.size} de ${destinatariosModalEnvio.length} abertos`;
+      }
     }
 
     async function copiarMensagemMultiploWpp(btn) {
-      const texto = montarTextoCompletoWhatsApp();
+      const texto = textoModalEnvio || montarTextoCompletoWhatsApp();
       try {
         await navigator.clipboard.writeText(texto);
         if (btn) {
@@ -818,47 +864,82 @@
       }
     }
 
-    function abrirModalEnvioMultiplo(destinatarios, textoMensagem) {
-      const subtitulo = document.getElementById('subtitulo-modal-multiplo-wpp');
+    function renderizarListaModalEnvioWpp() {
       const lista = document.getElementById('lista-envio-multiplo-wpp');
-      const abertosCount = destinatarios.filter((item) => item.aberto).length;
+      if (!lista) return;
 
-      if (subtitulo) {
-        subtitulo.textContent =
-          `O navegador bloqueou parte das janelas simultâneas (${abertosCount} de ${destinatarios.length} abertas). Clique em cada botão abaixo para abrir os contatos restantes no WhatsApp.`;
+      const termoBruto = (document.getElementById('busca-modal-envio-wpp')?.value || '').trim();
+      const termoNorm = normalizarTextoBusca(termoBruto);
+      const termoDigitos = termoBruto.replace(/\D/g, '');
+
+      const filtrados = destinatariosModalEnvio.filter((doador) => {
+        if (!termoBruto) return true;
+        const nomeNorm = normalizarTextoBusca(doador.nome);
+        const telFmtNorm = normalizarTextoBusca(formatarTelefoneExibicao(doador.telefone));
+        return (
+          nomeNorm.includes(termoNorm) ||
+          telFmtNorm.includes(termoNorm) ||
+          (termoDigitos && String(doador.telefone || '').includes(termoDigitos))
+        );
+      });
+
+      atualizarProgressoModalEnvioWpp();
+
+      if (filtrados.length === 0) {
+        lista.innerHTML = `<p class="text-xs text-slate-500 py-6 text-center">Nenhum doador encontrado para o filtro informado.</p>`;
+        return;
       }
 
-      if (lista) {
-        lista.innerHTML = destinatarios.map((item) => {
-          const url = montarUrlWhatsApp(item.doador.telefone, textoMensagem);
-          return `
-            <div class="item-destinatario-multiplo p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-bold text-brandBlue truncate">${escaparHtml(item.doador.nome)}</p>
-                <p class="text-[11px] text-slate-600">${escaparHtml(formatarTelefoneExibicao(item.doador.telefone))}</p>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="status-envio-multiplo text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                  item.aberto
-                    ? 'bg-pastelGreen text-emerald-900 border border-emerald-200'
-                    : 'bg-pastelYellow text-yellow-900 border border-amber-200'
-                }">
-                  ${item.aberto ? 'Aberto' : 'Clique para enviar'}
-                </span>
-                <a href="${escaparAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="marcarDestinatarioEnviado(this)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition ${
-                  item.aberto
-                    ? 'bg-slate-200 text-slate-700'
-                    : 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                }">
-                  <i class="ph-fill ph-whatsapp-logo text-sm"></i>
-                  <span>Abrir WhatsApp</span>
-                </a>
-              </div>
+      lista.innerHTML = filtrados.map((doador) => {
+        const idDoador = String(doador.id || '');
+        const idAttr = escaparAttr(idDoador);
+        const aberto = idsAbertosModalEnvio.has(idDoador);
+        const url = montarUrlWhatsApp(doador.telefone, textoModalEnvio);
+        return `
+          <a href="${escaparAttr(url)}" target="_blank" rel="noopener noreferrer" data-doador-id="${idAttr}" onclick="marcarDestinatarioEnviado(this)" class="item-destinatario-multiplo p-3 rounded-xl bg-slate-50 hover:bg-pastelGreen/40 border border-slate-200 hover:border-emerald-300 flex items-center justify-between gap-3 transition cursor-pointer">
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-brandBlue truncate">${escaparHtml(doador.nome)} <span class="text-[10px] font-normal text-slate-400">(${escaparHtml(doador.tipo || 'PF')})</span></p>
+              <p class="text-[11px] text-slate-600">${escaparHtml(formatarTelefoneExibicao(doador.telefone))}</p>
             </div>
-          `;
-        }).join('');
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="status-envio-multiplo text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                aberto
+                  ? 'bg-pastelGreen text-emerald-900 border border-emerald-200'
+                  : 'bg-pastelYellow text-yellow-900 border border-amber-200'
+              }">
+                ${aberto ? 'Aberto' : 'Clique para enviar'}
+              </span>
+              <span class="acao-wpp-multiplo px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition ${
+                aberto
+                  ? 'bg-slate-200 text-slate-700'
+                  : 'bg-emerald-700 text-white'
+              }">
+                <i class="ph-fill ph-whatsapp-logo text-sm"></i>
+                <span>Abrir WhatsApp</span>
+              </span>
+            </div>
+          </a>
+        `;
+      }).join('');
+    }
+
+    function abrirModalEnvioMultiplo(destinatarios, textoMensagem, usouTodosAtivos = false) {
+      destinatariosModalEnvio = Array.isArray(destinatarios) ? destinatarios : [];
+      textoModalEnvio = String(textoMensagem || '');
+      idsAbertosModalEnvio.clear();
+
+      const buscaEl = document.getElementById('busca-modal-envio-wpp');
+      if (buscaEl) buscaEl.value = '';
+
+      const subtitulo = document.getElementById('subtitulo-modal-multiplo-wpp');
+      if (subtitulo) {
+        const qtd = destinatariosModalEnvio.length;
+        subtitulo.textContent = usouTodosAtivos
+          ? `Todos os ${qtd} doador(es) ativos cadastrados estão listados abaixo. Clique em cada doador para abrir o WhatsApp Web individualmente.`
+          : `${qtd} doador(es) selecionado(s) pronto(s) para envio. Clique em cada doador para abrir o WhatsApp Web individualmente.`;
       }
 
+      renderizarListaModalEnvioWpp();
       abrirModal('modal-envio-multiplo-wpp');
     }
 
@@ -871,40 +952,17 @@
       }
 
       const selecionados = obterDoadoresSelecionadosElegiveis();
-      if (selecionados.length === 0) {
-        mostrarFeedbackMensageria('Selecione um ou mais doadores ativos na lista ao lado para enviar a mensagem.', false);
+      const elegiveis = obterDoadoresAtivosElegiveis();
+      const destinatarios = selecionados.length > 0 ? selecionados : elegiveis;
+      const usouTodosAtivos = selecionados.length === 0;
+
+      if (destinatarios.length === 0) {
+        mostrarFeedbackMensageria('Nenhum doador ativo com WhatsApp cadastrado disponível para envio.', false);
         return;
       }
 
       const textoCompleto = montarTextoCompletoWhatsApp();
-
-      if (selecionados.length === 1) {
-        const unico = selecionados[0];
-        const url = montarUrlWhatsApp(unico.telefone, textoCompleto);
-        const win = window.open(url, '_blank', 'noopener,noreferrer');
-        if (!win) {
-          abrirModalEnvioMultiplo([{ doador: unico, aberto: false }], textoCompleto);
-          return;
-        }
-        mostrarFeedbackMensageria(`Mensagem aberta no WhatsApp para ${unico.nome}.`, true);
-        return;
-      }
-
-      const resultados = selecionados.map((doador) => {
-        const url = montarUrlWhatsApp(doador.telefone, textoCompleto);
-        const win = window.open(url, '_blank', 'noopener,noreferrer');
-        return { doador, aberto: Boolean(win) };
-      });
-
-      const bloqueados = resultados.filter((r) => !r.aberto);
-      if (bloqueados.length === 0) {
-        mostrarFeedbackMensageria(
-          `Mensagem aberta simultaneamente no WhatsApp para ${selecionados.length} doadores.`,
-          true
-        );
-      } else {
-        abrirModalEnvioMultiplo(resultados, textoCompleto);
-      }
+      abrirModalEnvioMultiplo(destinatarios, textoCompleto, usouTodosAtivos);
     }
   </script>
 </body>

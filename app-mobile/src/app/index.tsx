@@ -689,7 +689,7 @@ export default function LoginScreen() {
                 </Text>
               </View>
             ) : (
-              <ScrollView style={{ maxHeight: 390 }} showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ flexShrink: 1, maxHeight: 390 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {/* Opção 1: Tentar abrir novamente o Seletor Oficial do Google no navegador do aparelho */}
                 <TouchableOpacity
                   style={[styles.contaItem, { borderBottomColor: theme.border }]}

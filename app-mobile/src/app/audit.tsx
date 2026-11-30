@@ -746,7 +746,7 @@ export default function AuditScreen() {
               />
             </View>
 
-            <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flexShrink: 1, maxHeight: 260 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {lotesFiltrados.map((lote) => (
                 <TouchableOpacity
                   key={lote.id_lote_produto}
@@ -822,7 +822,7 @@ export default function AuditScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View
                 style={[
                   estilosAudit.boxInfoAtual,

@@ -756,7 +756,7 @@ export default function StockRemoveScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={{ backgroundColor: '#F1F5F9', padding: 12, borderRadius: 10, marginBottom: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
                 <Text style={{ fontWeight: 'bold', color: theme.text, fontSize: 13.5 * fontScale, flexShrink: 1 }}>
                   {loteSelecionado?.nome_produto}

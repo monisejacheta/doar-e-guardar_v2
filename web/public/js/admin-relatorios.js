@@ -1,7 +1,7 @@
 /**
  * Central de Relatórios, Gráficos e Métricas (Portal Web - Doar & Guardar)
  * Conectado em tempo real aos dados da AWS, com suporte a relatório completo consolidado,
- * gráficos alinhados e exportação vetorial própria em PDF (admin-relatorios-pdf.js) e CSV.
+ * gráficos alinhados e exportação vetorial própria em PDF (admin-relatorios-pdf.js).
  */
 
 if (typeof window !== 'undefined' && typeof window.escaparHtml !== 'function') {
@@ -20,8 +20,6 @@ let doadoresAwsRelatorio = [];
 let instituicoesAwsRelatorio = [];
 
 let ultimoPacoteRelatorio = null;
-let linhasExportacaoCsv = [];
-let ultimoResumoTextoWhatsApp = '';
 
 let graficoPrincipalInstancia = null;
 let graficoSecundarioInstancia = null;
@@ -354,6 +352,52 @@ function selecionarTipoRelatorioRapido(codigoTipo) {
   if (!elTipo) return;
   elTipo.value = codigoTipo;
   renderizarRelatorioSelecionado();
+}
+
+function normalizarBuscaConsultaRelatorio(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function atualizarControlesConsultaCadastros(tipo) {
+  const btnDoadores = document.getElementById('btn-consultar-doadores');
+  const btnInsts = document.getElementById('btn-consultar-instituicoes');
+  const boxBusca = document.getElementById('container-busca-consulta');
+  const inputBusca = document.getElementById('busca-consulta-relatorio');
+
+  const baseInativo = 'inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-brandBlue border border-transparent font-bold px-3 py-1.5 rounded-xl transition text-xs';
+  const baseAtivo = 'inline-flex items-center justify-center gap-1 bg-pastelBlue text-brandBlue border border-blue-200 font-bold px-3 py-1.5 rounded-xl transition text-xs';
+
+  if (btnDoadores) btnDoadores.className = tipo === 'DOADORES' ? baseAtivo : baseInativo;
+  if (btnInsts) btnInsts.className = tipo === 'INSTITUICOES' ? baseAtivo : baseInativo;
+
+  const emConsulta = tipo === 'DOADORES' || tipo === 'INSTITUICOES';
+  if (boxBusca) boxBusca.classList.toggle('hidden', !emConsulta);
+  if (inputBusca && emConsulta) {
+    inputBusca.placeholder = tipo === 'DOADORES'
+      ? 'Buscar doador, CPF/CNPJ ou telefone...'
+      : 'Buscar instituição, CNPJ ou telefone...';
+  }
+}
+
+function consultarCadastrosRelatorio(tipo) {
+  const tipoAlvo = tipo === 'INSTITUICOES' ? 'INSTITUICOES' : 'DOADORES';
+  const elTipo = document.getElementById('tipo-relatorio');
+  const inputBusca = document.getElementById('busca-consulta-relatorio');
+  if (elTipo) elTipo.value = tipoAlvo;
+  if (inputBusca) inputBusca.value = '';
+  renderizarRelatorioSelecionado();
+
+  const secaoTabela = document.getElementById('secao-tabela-relatorio');
+  if (secaoTabela && typeof secaoTabela.scrollIntoView === 'function') {
+    secaoTabela.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (inputBusca) {
+    setTimeout(() => inputBusca.focus(), 150);
+  }
 }
 
 function criarContextoBase(filtros) {
@@ -1181,10 +1225,31 @@ function construirSecaoLogsAuditoria(ctx) {
   };
 }
 
-function construirSecaoDoadores() {
-  const total = doadoresAwsRelatorio.length;
-  const ativos = doadoresAwsRelatorio.filter((d) => d.status_ativo).length;
-  const pf = doadoresAwsRelatorio.filter((d) => d.tipo === 'PF').length;
+function construirSecaoDoadores(ctx) {
+  const termoBruto = ctx?.filtros?.tipo === 'DOADORES'
+    ? String(document.getElementById('busca-consulta-relatorio')?.value || '').trim()
+    : '';
+  const termoNorm = normalizarBuscaConsultaRelatorio(termoBruto);
+  const termoDigitos = termoBruto.replace(/\D/g, '');
+
+  const lista = termoNorm
+    ? doadoresAwsRelatorio.filter((d) => {
+        const texto = normalizarBuscaConsultaRelatorio(
+          `${d.nome_completo} ${d.tipo} ${d.documento} ${formatarDocumentoBr(d.documento)} ${d.telefone} ${formatarTelefoneBr(d.telefone)} ${d.observacoes}`
+        );
+        if (texto.includes(termoNorm)) return true;
+        if (termoDigitos) {
+          const docDig = String(d.documento || '').replace(/\D/g, '');
+          const telDig = String(d.telefone || '').replace(/\D/g, '');
+          return docDig.includes(termoDigitos) || telDig.includes(termoDigitos);
+        }
+        return false;
+      })
+    : doadoresAwsRelatorio;
+
+  const total = lista.length;
+  const ativos = lista.filter((d) => d.status_ativo).length;
+  const pf = lista.filter((d) => d.tipo === 'PF').length;
   const pj = total - pf;
 
   const colunas = [
@@ -1197,7 +1262,7 @@ function construirSecaoDoadores() {
     { titulo: 'Ações', apenasUi: true, alinhamento: 'right' }
   ];
 
-  const linhas = doadoresAwsRelatorio.map((d) => [
+  const linhas = lista.map((d) => [
     d.nome_completo,
     d.tipo,
     formatarDocumentoBr(d.documento),
@@ -1206,9 +1271,13 @@ function construirSecaoDoadores() {
     d.status_ativo ? 'Ativo' : 'Inativo'
   ]);
 
+  const msgVazio = termoBruto
+    ? 'Nenhum doador encontrado para o filtro de busca.'
+    : 'Nenhum doador cadastrado. Cadastre novos doadores pelo Painel Principal (Dashboard).';
+
   const linhasHtml = total === 0
-    ? `<tr><td colspan="7" class="p-8 text-center text-slate-500">Nenhum doador cadastrado. Clique em <strong>+ Doador</strong> para cadastrar.</td></tr>`
-    : doadoresAwsRelatorio.map((d) => {
+    ? `<tr><td colspan="7" class="p-8 text-center text-slate-500">${msgVazio}</td></tr>`
+    : lista.map((d) => {
       const dJson = encodeURIComponent(JSON.stringify(d)).replace(/'/g, '%27');
       const telFmt = formatarTelefoneBr(d.telefone);
       const docFmt = formatarDocumentoBr(d.documento);
@@ -1224,7 +1293,6 @@ function construirSecaoDoadores() {
           </td>
           <td class="px-3 py-2.5 text-right whitespace-nowrap">
             <div class="inline-flex items-center gap-1">
-              ${d.telefone ? `<button type="button" onclick="abrirModalWhatsAppRelatorio('${escaparJsArg(d.telefone)}', '${escaparJsArg(d.nome_completo)}')" class="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition" title="Enviar WhatsApp"><i class="ph-fill ph-whatsapp-logo text-sm"></i></button>` : ''}
               <button type="button" onclick="abrirModalDoadorRelatorio('${dJson}')" class="p-1.5 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue transition" title="Editar"><i class="ph-bold ph-pencil-simple text-sm"></i></button>
               <button type="button" onclick="excluirDoadorRelatorio('${escaparJsArg(d.id)}', '${escaparJsArg(d.nome_completo)}')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition" title="Excluir"><i class="ph-bold ph-trash text-sm"></i></button>
             </div>
@@ -1236,7 +1304,7 @@ function construirSecaoDoadores() {
   return {
     codigo: 'DOADORES',
     numero: 10,
-    titulo: 'Doadores (Consulta e Cadastro)',
+    titulo: 'Doadores (Consulta)',
     subtitulo: 'Base de doadores pessoas físicas e jurídicas sincronizada com o aplicativo mobile.',
     resumoInline: `${total} cadastrados • ${ativos} ativos (${pf} PF / ${pj} PJ)`,
     totalRegistros: total,
@@ -1267,20 +1335,37 @@ function construirSecaoDoadores() {
     colunas,
     linhas,
     linhasHtml,
-    rodapeHtml: '',
-    linhasCsv: [
-      ['Nome Completo', 'Tipo', 'CPF / CNPJ', 'WhatsApp', 'Observacoes', 'Status'],
-      ...linhas
-    ]
+    rodapeHtml: ''
   };
 }
 
-function construirSecaoInstituicoes() {
-  const total = instituicoesAwsRelatorio.length;
-  const ativas = instituicoesAwsRelatorio.filter((i) => i.status_ativo).length;
-  const comWhatsapp = instituicoesAwsRelatorio.filter((i) => i.telefone).length;
+function construirSecaoInstituicoes(ctx) {
+  const termoBruto = ctx?.filtros?.tipo === 'INSTITUICOES'
+    ? String(document.getElementById('busca-consulta-relatorio')?.value || '').trim()
+    : '';
+  const termoNorm = normalizarBuscaConsultaRelatorio(termoBruto);
+  const termoDigitos = termoBruto.replace(/\D/g, '');
+
+  const lista = termoNorm
+    ? instituicoesAwsRelatorio.filter((i) => {
+        const texto = normalizarBuscaConsultaRelatorio(
+          `${i.nome_fantasia} ${i.razao_social} ${i.cnpj} ${formatarDocumentoBr(i.cnpj)} ${i.tipo_unidade} ${i.responsavel} ${i.telefone} ${formatarTelefoneBr(i.telefone)} ${i.endereco}`
+        );
+        if (texto.includes(termoNorm)) return true;
+        if (termoDigitos) {
+          const cnpjDig = String(i.cnpj || '').replace(/\D/g, '');
+          const telDig = String(i.telefone || '').replace(/\D/g, '');
+          return cnpjDig.includes(termoDigitos) || telDig.includes(termoDigitos);
+        }
+        return false;
+      })
+    : instituicoesAwsRelatorio;
+
+  const total = lista.length;
+  const ativas = lista.filter((i) => i.status_ativo).length;
+  const comWhatsapp = lista.filter((i) => i.telefone).length;
   const porTipo = {};
-  instituicoesAwsRelatorio.forEach((i) => {
+  lista.forEach((i) => {
     porTipo[i.tipo_unidade] = (porTipo[i.tipo_unidade] || 0) + 1;
   });
 
@@ -1295,7 +1380,7 @@ function construirSecaoInstituicoes() {
     { titulo: 'Ações', apenasUi: true, alinhamento: 'right' }
   ];
 
-  const linhas = instituicoesAwsRelatorio.map((i) => [
+  const linhas = lista.map((i) => [
     i.nome_fantasia,
     formatarDocumentoBr(i.cnpj),
     i.tipo_unidade,
@@ -1305,9 +1390,13 @@ function construirSecaoInstituicoes() {
     i.status_ativo ? 'Ativa' : 'Inativa'
   ]);
 
+  const msgVazio = termoBruto
+    ? 'Nenhuma instituição encontrada para o filtro de busca.'
+    : 'Nenhuma instituição cadastrada. Cadastre novas instituições pelo Painel Principal (Dashboard).';
+
   const linhasHtml = total === 0
-    ? `<tr><td colspan="8" class="p-8 text-center text-slate-500">Nenhuma instituição cadastrada. Clique em <strong>+ Instituição</strong> para cadastrar.</td></tr>`
-    : instituicoesAwsRelatorio.map((i) => {
+    ? `<tr><td colspan="8" class="p-8 text-center text-slate-500">${msgVazio}</td></tr>`
+    : lista.map((i) => {
       const iJson = encodeURIComponent(JSON.stringify(i)).replace(/'/g, '%27');
       const telFmt = formatarTelefoneBr(i.telefone);
       const cnpjFmt = formatarDocumentoBr(i.cnpj);
@@ -1324,7 +1413,6 @@ function construirSecaoInstituicoes() {
           </td>
           <td class="px-3 py-2.5 text-right whitespace-nowrap">
             <div class="inline-flex items-center gap-1">
-              ${i.telefone ? `<button type="button" onclick="abrirModalWhatsAppRelatorio('${escaparJsArg(i.telefone)}', '${escaparJsArg(i.nome_fantasia)}')" class="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition" title="Enviar WhatsApp"><i class="ph-fill ph-whatsapp-logo text-sm"></i></button>` : ''}
               <button type="button" onclick="abrirModalInstituicaoRelatorio('${iJson}')" class="p-1.5 rounded-lg bg-pastelBlue hover:bg-blue-200 text-brandBlue transition" title="Editar"><i class="ph-bold ph-pencil-simple text-sm"></i></button>
               <button type="button" onclick="excluirInstituicaoRelatorio('${escaparJsArg(i.id)}', '${escaparJsArg(i.nome_fantasia)}')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 transition" title="Excluir"><i class="ph-bold ph-trash text-sm"></i></button>
             </div>
@@ -1336,7 +1424,7 @@ function construirSecaoInstituicoes() {
   return {
     codigo: 'INSTITUICOES',
     numero: 11,
-    titulo: 'Instituições Parceiras (Consulta e Cadastro)',
+    titulo: 'Instituições Parceiras (Consulta)',
     subtitulo: 'Rede de unidades parceiras cadastradas para recebimento e integração logística.',
     resumoInline: `${total} cadastradas • ${ativas} ativas • ${comWhatsapp} com WhatsApp`,
     totalRegistros: total,
@@ -1367,11 +1455,7 @@ function construirSecaoInstituicoes() {
     colunas,
     linhas,
     linhasHtml,
-    rodapeHtml: '',
-    linhasCsv: [
-      ['Nome Fantasia', 'CNPJ', 'Tipo Unidade', 'Responsavel', 'WhatsApp', 'Endereco', 'Status'],
-      ...linhas
-    ]
+    rodapeHtml: ''
   };
 }
 
@@ -1386,8 +1470,8 @@ function construirSecaoPorCodigo(codigo, ctx) {
     case 'PERDAS_DESCARTES': return construirSecaoMovimentacoes(ctx, true);
     case 'CAMPANHAS_FINALIZADAS': return construirSecaoCampanhasFinalizadas(ctx);
     case 'LOGS_AUDITORIA': return construirSecaoLogsAuditoria(ctx);
-    case 'DOADORES': return construirSecaoDoadores();
-    case 'INSTITUICOES': return construirSecaoInstituicoes();
+    case 'DOADORES': return construirSecaoDoadores(ctx);
+    case 'INSTITUICOES': return construirSecaoInstituicoes(ctx);
     default: return construirSecaoVisaoGeral(ctx);
   }
 }
@@ -1545,7 +1629,7 @@ function atualizarBarraStatusFiltros(filtros, pacote) {
   }
 }
 
-function atualizarKpisRelatorio(kpis, tituloRelatorio) {
+function atualizarKpisRelatorio(kpis) {
   const lista = Array.isArray(kpis) ? kpis : [];
   for (let idx = 0; idx < 4; idx += 1) {
     const item = lista[idx] || { label: `Indicador ${idx + 1}`, valor: '--', subtitulo: '' };
@@ -1556,11 +1640,6 @@ function atualizarKpisRelatorio(kpis, tituloRelatorio) {
     if (elValor) elValor.textContent = item.valor;
     if (elSub) elSub.textContent = item.subtitulo || '';
   }
-
-  ultimoResumoTextoWhatsApp =
-    `*${tituloRelatorio || 'Relatório'}* — Casa da Criança\n` +
-    lista.map((k) => `• ${k.label}: ${k.valor}`).join('\n') +
-    `\nEmitido em ${new Date().toLocaleString('pt-BR')}`;
 }
 
 function renderizarGraficosRelatorio(configPrincipal, configSecundario) {
@@ -1860,29 +1939,16 @@ function renderizarRelatorioSelecionado() {
   if (elEmissao) elEmissao.textContent = `Emitido em ${agoraStr}`;
 
   const filtros = obterEstadoFiltrosRelatorio();
+  atualizarControlesConsultaCadastros(filtros.tipo);
+
   const pacote = montarPacoteRelatorio(filtros);
   ultimoPacoteRelatorio = pacote;
 
   atualizarBarraStatusFiltros(filtros, pacote);
-  atualizarKpisRelatorio(pacote.kpis, pacote.tituloDocumento);
+  atualizarKpisRelatorio(pacote.kpis);
   renderizarGraficosRelatorio(pacote.graficoPrincipal, pacote.graficoSecundario);
   renderizarResumoModulosCompleto(pacote.secoes, pacote.modoCompleto);
   renderizarTabelaRelatorio(pacote.secaoPrincipalTela);
-
-  // Mantém linhasExportacaoCsv sincronizadas para exportação CSV
-  if (pacote.modoCompleto && pacote.secoes.length > 1) {
-    const linhasConsolidadas = [];
-    pacote.secoes.forEach((sec, idx) => {
-      if (idx > 0) linhasConsolidadas.push([]);
-      linhasConsolidadas.push([`=== ${String(sec.numero).padStart(2, '0')}. ${sec.titulo} ===`]);
-      if (Array.isArray(sec.linhasCsv)) {
-        sec.linhasCsv.forEach((l) => linhasConsolidadas.push(l));
-      }
-    });
-    linhasExportacaoCsv = linhasConsolidadas;
-  } else {
-    linhasExportacaoCsv = pacote.secaoPrincipalTela.linhasCsv || [];
-  }
 }
 
 async function carregarDadosRelatorioAws() {
@@ -2058,47 +2124,29 @@ function exportarRelatorioPdfLocal() {
   }
 }
 
-function exportarRelatorioCsv() {
-  if (!linhasExportacaoCsv || linhasExportacaoCsv.length === 0) {
-    alert('Aguarde o carregamento dos dados antes de exportar.');
-    return;
-  }
-  const filtros = obterEstadoFiltrosRelatorio();
-  const baseNome = ultimoPacoteRelatorio?.nomeArquivoBase || `relatorio_${filtros.tipo.toLowerCase()}_casadacrianca`;
-  const conteudoCsv = '\uFEFF' + linhasExportacaoCsv.map((linha) =>
-    linha.map((celula) => `"${String(celula ?? '').replace(/"/g, '""')}"`).join(';')
-  ).join('\r\n');
-
-  const blob = new Blob([conteudoCsv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${baseNome}_${new Date().toISOString().split('T')[0]}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 // ==========================================
-// CRUD DOADORES E INSTITUIÇÕES (IGUAL MOBILE)
+// EDIÇÃO E EXCLUSÃO NA CONSULTA DE DOADORES E INSTITUIÇÕES
+// (Novos cadastros migrados para o Painel Principal / Dashboard)
 // ==========================================
 function abrirModalDoadorRelatorio(dEncoded = null) {
-  const d = dEncoded ? JSON.parse(decodeURIComponent(dEncoded)) : null;
-  document.getElementById('titulo-modal-doador-rel').textContent = d ? `Editar ${d.nome_completo}` : 'Cadastrar Doador';
-  document.getElementById('rel-doador-id').value = d ? d.id : '';
-  document.getElementById('rel-doador-nome').value = d ? d.nome_completo : '';
-  document.getElementById('rel-doador-tipo').value = d ? d.tipo : 'PF';
-  document.getElementById('rel-doador-doc').value = d ? d.documento : '';
-  document.getElementById('rel-doador-tel').value = d ? d.telefone : '';
-  document.getElementById('rel-doador-obs').value = d ? d.observacoes : '';
-  document.getElementById('rel-doador-ativo').checked = d ? d.status_ativo : true;
+  if (!dEncoded) return;
+  const d = JSON.parse(decodeURIComponent(dEncoded));
+  if (!d || !d.id) return;
+  document.getElementById('titulo-modal-doador-rel').textContent = `Editar ${d.nome_completo}`;
+  document.getElementById('rel-doador-id').value = d.id;
+  document.getElementById('rel-doador-nome').value = d.nome_completo;
+  document.getElementById('rel-doador-tipo').value = d.tipo;
+  document.getElementById('rel-doador-doc').value = d.documento;
+  document.getElementById('rel-doador-tel').value = d.telefone;
+  document.getElementById('rel-doador-obs').value = d.observacoes;
+  document.getElementById('rel-doador-ativo').checked = d.status_ativo;
   abrirModal('modal-doador-relatorio');
 }
 
 async function salvarDoadorRelatorio(event) {
   event.preventDefault();
   const id = document.getElementById('rel-doador-id').value;
+  if (!id) return;
   const nome = document.getElementById('rel-doador-nome').value.trim();
   const tipo = document.getElementById('rel-doador-tipo').value;
   const documento = document.getElementById('rel-doador-doc').value.trim();
@@ -2110,8 +2158,8 @@ async function salvarDoadorRelatorio(event) {
   btn.disabled = true;
   try {
     await executarAcaoEstoqueAws({
-      acao: id ? 'atualizar_doador' : 'cadastrar_doador',
-      id_doador: id || undefined,
+      acao: 'atualizar_doador',
+      id_doador: id,
       nome,
       nome_completo: nome,
       tipo,
@@ -2143,23 +2191,26 @@ async function excluirDoadorRelatorio(id, nome) {
 }
 
 function abrirModalInstituicaoRelatorio(iEncoded = null) {
-  const inst = iEncoded ? JSON.parse(decodeURIComponent(iEncoded)) : null;
-  document.getElementById('titulo-modal-inst-rel').textContent = inst ? `Editar ${inst.nome_fantasia}` : 'Cadastrar Instituição';
-  document.getElementById('rel-inst-id').value = inst ? inst.id : '';
-  document.getElementById('rel-inst-fantasia').value = inst ? inst.nome_fantasia : '';
-  document.getElementById('rel-inst-razao').value = inst ? inst.razao_social : '';
-  document.getElementById('rel-inst-cnpj').value = inst ? inst.cnpj : '';
-  document.getElementById('rel-inst-tipo').value = inst ? inst.tipo_unidade : 'Unidade Parceira';
-  document.getElementById('rel-inst-resp').value = inst ? inst.responsavel : '';
-  document.getElementById('rel-inst-tel').value = inst ? inst.telefone : '';
-  document.getElementById('rel-inst-end').value = inst ? inst.endereco : '';
-  document.getElementById('rel-inst-ativo').checked = inst ? inst.status_ativo : true;
+  if (!iEncoded) return;
+  const inst = JSON.parse(decodeURIComponent(iEncoded));
+  if (!inst || !inst.id) return;
+  document.getElementById('titulo-modal-inst-rel').textContent = `Editar ${inst.nome_fantasia}`;
+  document.getElementById('rel-inst-id').value = inst.id;
+  document.getElementById('rel-inst-fantasia').value = inst.nome_fantasia;
+  document.getElementById('rel-inst-razao').value = inst.razao_social;
+  document.getElementById('rel-inst-cnpj').value = inst.cnpj;
+  document.getElementById('rel-inst-tipo').value = inst.tipo_unidade;
+  document.getElementById('rel-inst-resp').value = inst.responsavel;
+  document.getElementById('rel-inst-tel').value = inst.telefone;
+  document.getElementById('rel-inst-end').value = inst.endereco;
+  document.getElementById('rel-inst-ativo').checked = inst.status_ativo;
   abrirModal('modal-instituicao-relatorio');
 }
 
 async function salvarInstituicaoRelatorio(event) {
   event.preventDefault();
   const id = document.getElementById('rel-inst-id').value;
+  if (!id) return;
   const nomeFantasia = document.getElementById('rel-inst-fantasia').value.trim();
   const razaoSocial = document.getElementById('rel-inst-razao').value.trim() || nomeFantasia;
   const cnpj = document.getElementById('rel-inst-cnpj').value.trim();
@@ -2173,8 +2224,8 @@ async function salvarInstituicaoRelatorio(event) {
   btn.disabled = true;
   try {
     await executarAcaoEstoqueAws({
-      acao: id ? 'atualizar_instituicao' : 'cadastrar_instituicao',
-      id_instituicao: id || undefined,
+      acao: 'atualizar_instituicao',
+      id_instituicao: id,
       nome: nomeFantasia,
       nome_fantasia: nomeFantasia,
       razao_social: razaoSocial,
@@ -2205,153 +2256,19 @@ async function excluirInstituicaoRelatorio(id, nome) {
   }
 }
 
-// ==========================================
-// ENVIO DE MENSAGENS VIA WHATSAPP (SEM E-MAIL)
-// ==========================================
-let wppRelItensSelecionados = [];
-let wppRelCampanhasSelecionadas = new Set();
-let wppRelNomePre = '';
-
-function abrirModalWhatsAppRelatorio(telefonePre = '', nomePre = '') {
-  wppRelItensSelecionados = [];
-  wppRelCampanhasSelecionadas = new Set();
-  wppRelNomePre = nomePre || '';
-
-  const selectDest = document.getElementById('wpp-destinatario-select');
-  const contatos = [
-    ...doadoresAwsRelatorio.filter((d) => d.telefone).map((d) => ({
-      nome: `Doador: ${d.nome_completo}`,
-      tel: d.telefone
-    })),
-    ...instituicoesAwsRelatorio.filter((i) => i.telefone).map((i) => ({
-      nome: `Instituição: ${i.nome_fantasia}`,
-      tel: i.telefone
-    }))
-  ];
-
-  selectDest.innerHTML = `<option value="">-- Selecionar contato cadastrado ou digitar abaixo --</option>` +
-    contatos.map((c) => `<option value="${escaparTextoSeguro(c.tel)}">${escaparTextoSeguro(c.nome)} (${escaparTextoSeguro(c.tel)})</option>`).join('');
-
-  const selectItem = document.getElementById('wpp-rel-item-select');
-  const prods = dadosAwsRelatorio?.produtosAgrupados || [];
-  if (selectItem) {
-    selectItem.innerHTML = prods.length > 0
-      ? prods.map((p) => {
-          const faltam = Math.max(0, p.estoqueMinimo - p.quantidadeTotal);
-          const texto = faltam > 0 ? `${p.nomeProduto} (Faltam ${faltam} un.)` : `${p.nomeProduto} (${p.quantidadeTotal} un.)`;
-          return `<option value="${escaparTextoSeguro(texto)}">${escaparTextoSeguro(texto)}</option>`;
-        }).join('')
-      : `<option value="Alimentos Não Perecíveis">Alimentos Não Perecíveis</option>`;
-  }
-
-  const containerCamps = document.getElementById('wpp-rel-campanhas-ativas');
-  const ativas = campanhasAwsRelatorio.filter((c) => c.status === 'aprovada');
-  if (containerCamps) {
-    containerCamps.innerHTML = ativas.length > 0
-      ? ativas.map((c) => `
-          <label class="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer text-[11px]">
-            <span class="flex items-center gap-1.5 min-w-0 flex-1">
-              <input type="checkbox" onchange="alternarCampanhaWhatsAppRel('${escaparJsArg(c.idCampanha)}', this.checked)" class="w-3.5 h-3.5 accent-brandBlue shrink-0">
-              <span class="font-bold text-brandBlue truncate">${escaparTextoSeguro(c.titulo)}</span>
-            </span>
-            <span class="text-[10px] text-slate-500 shrink-0">${c.arrecadadoUnidades}/${c.metaUnidades} un.</span>
-          </label>
-        `).join('')
-      : `<p class="text-[11px] text-slate-400">Nenhuma campanha ativa no momento.</p>`;
-  }
-
-  document.getElementById('wpp-numero-destino').value = telefonePre ? telefonePre.replace(/\D/g, '') : '';
-  renderizarChipsWhatsAppRelatorio();
-  atualizarTextoMensagemWhatsAppRel();
-  abrirModal('modal-whatsapp-relatorio');
-}
-
-function adicionarItemWhatsAppRelatorio() {
-  const select = document.getElementById('wpp-rel-item-select');
-  const val = (select?.value || '').trim();
-  if (!val || wppRelItensSelecionados.includes(val)) return;
-  wppRelItensSelecionados.push(val);
-  renderizarChipsWhatsAppRelatorio();
-  atualizarTextoMensagemWhatsAppRel();
-}
-
-function removerItemWhatsAppRelatorio(idx) {
-  wppRelItensSelecionados.splice(idx, 1);
-  renderizarChipsWhatsAppRelatorio();
-  atualizarTextoMensagemWhatsAppRel();
-}
-
-function renderizarChipsWhatsAppRelatorio() {
-  const box = document.getElementById('wpp-rel-itens-chips');
-  if (!box) return;
-  box.innerHTML = wppRelItensSelecionados.map((item, idx) => `
-    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pastelBlue text-brandBlue font-bold text-[10px]">
-      <span>${escaparTextoSeguro(item)}</span>
-      <button type="button" onclick="removerItemWhatsAppRelatorio(${idx})" class="hover:text-red-600"><i class="ph-bold ph-x"></i></button>
-    </span>
-  `).join('');
-}
-
-function alternarCampanhaWhatsAppRel(idCampanha, marcada) {
-  if (marcada) wppRelCampanhasSelecionadas.add(idCampanha);
-  else wppRelCampanhasSelecionadas.delete(idCampanha);
-  atualizarTextoMensagemWhatsAppRel();
-}
-
-function atualizarTextoMensagemWhatsAppRel() {
-  const partes = [];
-  if (wppRelNomePre) partes.push(`Olá, ${wppRelNomePre}!\n`);
-  partes.push(ultimoResumoTextoWhatsApp);
-
-  if (wppRelItensSelecionados.length > 0) {
-    partes.push('\n*Itens solicitados:*\n' + wppRelItensSelecionados.map((i) => `• ${i}`).join('\n'));
-  }
-
-  const camps = campanhasAwsRelatorio.filter((c) => wppRelCampanhasSelecionadas.has(c.idCampanha));
-  if (camps.length > 0) {
-    partes.push('\n*Campanhas ativas:*\n' + camps.map((c) => `• *${c.titulo}* — ${c.itemFoco} (Meta: ${c.metaUnidades} unidades)`).join('\n'));
-  }
-
-  document.getElementById('wpp-mensagem-texto').value = partes.join('\n');
-}
-
-function selecionarContatoWhatsApp() {
-  const val = document.getElementById('wpp-destinatario-select').value;
-  if (val) document.getElementById('wpp-numero-destino').value = val;
-}
-
-function enviarMensagemWhatsAppRelatorio(event) {
-  event.preventDefault();
-  const num = document.getElementById('wpp-numero-destino').value.replace(/\D/g, '');
-  const msg = document.getElementById('wpp-mensagem-texto').value.trim();
-  if (!num || num.length < 10) {
-    alert('Informe um número de WhatsApp válido com DDD.');
-    return;
-  }
-  const fone = num.startsWith('55') ? num : `55${num}`;
-  window.open(`https://api.whatsapp.com/send?phone=${fone}&text=${encodeURIComponent(msg.normalize('NFC'))}`, '_blank', 'noopener,noreferrer');
-  fecharModal('modal-whatsapp-relatorio');
-}
-
 if (typeof window !== 'undefined') {
   window.carregarDadosRelatorioAws = carregarDadosRelatorioAws;
   window.renderizarRelatorioSelecionado = renderizarRelatorioSelecionado;
   window.limparFiltrosRelatorio = limparFiltrosRelatorio;
   window.selecionarTipoRelatorioRapido = selecionarTipoRelatorioRapido;
+  window.consultarCadastrosRelatorio = consultarCadastrosRelatorio;
   window.exportarRelatorioPdfLocal = exportarRelatorioPdfLocal;
-  window.exportarRelatorioCsv = exportarRelatorioCsv;
   window.abrirModalDoadorRelatorio = abrirModalDoadorRelatorio;
   window.salvarDoadorRelatorio = salvarDoadorRelatorio;
   window.excluirDoadorRelatorio = excluirDoadorRelatorio;
   window.abrirModalInstituicaoRelatorio = abrirModalInstituicaoRelatorio;
   window.salvarInstituicaoRelatorio = salvarInstituicaoRelatorio;
   window.excluirInstituicaoRelatorio = excluirInstituicaoRelatorio;
-  window.abrirModalWhatsAppRelatorio = abrirModalWhatsAppRelatorio;
-  window.adicionarItemWhatsAppRelatorio = adicionarItemWhatsAppRelatorio;
-  window.removerItemWhatsAppRelatorio = removerItemWhatsAppRelatorio;
-  window.alternarCampanhaWhatsAppRel = alternarCampanhaWhatsAppRel;
-  window.selecionarContatoWhatsApp = selecionarContatoWhatsApp;
-  window.enviarMensagemWhatsAppRelatorio = enviarMensagemWhatsAppRelatorio;
   window.__RelatoriosInternals = {
     obterEstadoFiltrosRelatorio,
     montarPacoteRelatorio,

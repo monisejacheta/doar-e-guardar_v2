@@ -885,7 +885,7 @@ export default function StockMoveScreen() {
                 </TouchableOpacity>
               </View>
 
-              <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 <View
                   style={{
                     backgroundColor: corAzulFundo,

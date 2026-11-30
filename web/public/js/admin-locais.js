@@ -548,7 +548,7 @@ function renderizarGridLocais() {
             return normalizarChaveComparacao(l.localArmazenamento) === normalizarChaveComparacao(loc.nome);
           });
 
-          const temLotes = loc.lotesAtivos > 0;
+          const temLotes = localPossuiProdutos(loc);
           const listaItensHtml =
             lotesNaPrateleira.length > 0
               ? lotesNaPrateleira
@@ -564,11 +564,19 @@ function renderizarGridLocais() {
               : `<p class="text-[11px] text-slate-500 py-1">Espaço vazio no momento.</p>`;
 
           const idAttr = escaparAttr(loc.id_local_armazenamento);
-          const botaoExclusao = temLotes
-            ? `<button type="button" data-local-id="${idAttr}" onclick="tentarExcluirLocalComLotesById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 font-semibold text-[11px] cursor-not-allowed" title="Não pode excluir enquanto houver lotes guardados">
-                 <i class="ph-bold ph-lock-key"></i> Em uso
+          const botaoEdicao = temLotes
+            ? `<button type="button" data-local-id="${idAttr}" onclick="abrirModalEditarLocalById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-pastelBlue/70 hover:bg-pastelBlue text-brandBlue border border-blue-200 font-bold text-[11px] cursor-not-allowed transition" title="Edição bloqueada enquanto houver itens guardados neste local">
+                 <i class="ph-bold ph-lock-key"></i> Editar
                </button>`
-            : `<button type="button" data-local-id="${idAttr}" onclick="abrirModalExcluirLocalById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] transition">
+            : `<button type="button" data-local-id="${idAttr}" onclick="abrirModalEditarLocalById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-pastelBlue/70 hover:bg-pastelBlue text-brandBlue border border-blue-200 font-bold text-[11px] transition" title="Editar local">
+                 <i class="ph-bold ph-pencil-simple"></i> Editar
+               </button>`;
+
+          const botaoExclusao = temLotes
+            ? `<button type="button" data-local-id="${idAttr}" onclick="tentarExcluirLocalComLotesById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] cursor-not-allowed transition" title="Exclusão bloqueada enquanto houver itens guardados neste local">
+                 <i class="ph-bold ph-lock-key"></i> Excluir
+               </button>`
+            : `<button type="button" data-local-id="${idAttr}" onclick="abrirModalExcluirLocalById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] transition" title="Excluir local">
                  <i class="ph-bold ph-trash"></i> Excluir
                </button>`;
 
@@ -584,9 +592,7 @@ function renderizarGridLocais() {
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" data-local-id="${idAttr}" onclick="abrirModalEditarLocalById(this.dataset.localId)" class="inline-flex items-center justify-center gap-1 py-1 px-2.5 rounded-lg bg-pastelBlue/70 hover:bg-pastelBlue text-brandBlue font-bold text-[11px] transition">
-                    <i class="ph-bold ph-pencil-simple"></i> Editar
-                  </button>
+                  ${botaoEdicao}
                   ${botaoExclusao}
                 </div>
               </div>
@@ -941,7 +947,7 @@ async function salvarLocalAws(event) {
 function tentarExcluirLocalComLotesById(idLocal) {
   const loc = buscarLocalPorId(idLocal);
   const nome = loc ? loc.nome : 'este local';
-  const qtd = loc ? loc.lotesAtivos : 1;
+  const qtd = Math.max(1, Number(loc?.lotesAtivos || 0));
   exibirAlertaLocais(
     `Não é possível excluir "${nome}" porque ainda existem ${qtd} lote(s) guardado(s) nele. Mova os produtos antes de excluir.`,
     'erro'
@@ -961,7 +967,7 @@ function abrirModalExcluirLocalById(idLocal) {
     exibirAlertaLocais('Prateleira não encontrada na lista atual.', 'erro');
     return;
   }
-  if (loc.lotesAtivos > 0) {
+  if (localPossuiProdutos(loc)) {
     tentarExcluirLocalComLotesById(idLocal);
     return;
   }

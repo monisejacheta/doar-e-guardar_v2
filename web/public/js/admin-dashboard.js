@@ -353,5 +353,174 @@ async function atualizarDashboardCompleto() {
   }
 }
 
+function exibirFeedbackDashboard(msg, sucesso = true) {
+  const box = document.getElementById('feedback-dashboard');
+  if (!box) return;
+  box.className = `p-3.5 rounded-2xl border font-semibold text-xs flex items-center justify-between gap-3 ${
+    sucesso ? 'bg-pastelGreen/70 border-emerald-300 text-emerald-900' : 'bg-red-50 border-red-200 text-red-800'
+  }`;
+  box.innerHTML = `<span class="min-w-0 flex-1 break-words">${escaparHtml(msg)}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="font-bold underline text-xs shrink-0">Fechar</button>`;
+  box.classList.remove('hidden');
+}
+
+function aplicarMascaraTelefoneDashboard(input) {
+  if (!input) return;
+  let d = String(input.value || '').replace(/\D/g, '');
+  if (d.startsWith('55') && d.length > 11) {
+    d = d.slice(2);
+  }
+  d = d.slice(0, 11);
+  if (d.length === 0) {
+    input.value = '';
+  } else if (d.length <= 2) {
+    input.value = `(${d}`;
+  } else if (d.length <= 6) {
+    input.value = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  } else if (d.length <= 10) {
+    input.value = `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  } else {
+    input.value = `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  }
+}
+
+function exibirErroModalDashboard(idErro, msg) {
+  const box = document.getElementById(idErro);
+  if (!box) return;
+  if (msg) {
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  } else {
+    box.textContent = '';
+    box.classList.add('hidden');
+  }
+}
+
+function abrirModalDoadorDashboard() {
+  document.getElementById('dash-doador-nome').value = '';
+  document.getElementById('dash-doador-tipo').value = 'PF';
+  document.getElementById('dash-doador-doc').value = '';
+  document.getElementById('dash-doador-tel').value = '';
+  document.getElementById('dash-doador-obs').value = '';
+  document.getElementById('dash-doador-ativo').checked = true;
+  exibirErroModalDashboard('erro-modal-doador-dash', '');
+  abrirModal('modal-doador-dashboard');
+}
+
+async function salvarDoadorDashboard(event) {
+  event.preventDefault();
+  exibirErroModalDashboard('erro-modal-doador-dash', '');
+
+  const nome = document.getElementById('dash-doador-nome').value.trim();
+  const tipo = document.getElementById('dash-doador-tipo').value;
+  const documento = document.getElementById('dash-doador-doc').value.trim();
+  const telefone = document.getElementById('dash-doador-tel').value.replace(/\D/g, '');
+  const observacoes = document.getElementById('dash-doador-obs').value.trim();
+  const statusAtivo = document.getElementById('dash-doador-ativo').checked;
+
+  if (!nome) {
+    exibirErroModalDashboard('erro-modal-doador-dash', 'Informe o nome completo ou razão social do doador.');
+    return;
+  }
+  if (!telefone || telefone.length < 10) {
+    exibirErroModalDashboard('erro-modal-doador-dash', 'Informe um número de WhatsApp válido com DDD (mínimo 10 dígitos).');
+    return;
+  }
+
+  const btn = document.getElementById('btn-salvar-doador-dash');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  try {
+    await executarAcaoEstoqueAws({
+      acao: 'cadastrar_doador',
+      nome,
+      nome_completo: nome,
+      tipo,
+      cpf: documento,
+      documento,
+      telefone,
+      telefone_doador: telefone,
+      endereco: observacoes,
+      observacoes,
+      status_ativo: statusAtivo,
+      opt_in_whatsapp: statusAtivo
+    });
+    fecharModal('modal-doador-dashboard');
+    exibirFeedbackDashboard(`Doador "${nome}" cadastrado com sucesso!`, true);
+  } catch (erro) {
+    exibirErroModalDashboard('erro-modal-doador-dash', `Erro ao cadastrar doador: ${erro.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar Doador';
+  }
+}
+
+function abrirModalInstituicaoDashboard() {
+  document.getElementById('dash-inst-fantasia').value = '';
+  document.getElementById('dash-inst-razao').value = '';
+  document.getElementById('dash-inst-cnpj').value = '';
+  document.getElementById('dash-inst-tipo').value = 'Unidade Parceira';
+  document.getElementById('dash-inst-resp').value = '';
+  document.getElementById('dash-inst-tel').value = '';
+  document.getElementById('dash-inst-end').value = '';
+  document.getElementById('dash-inst-ativo').checked = true;
+  exibirErroModalDashboard('erro-modal-inst-dash', '');
+  abrirModal('modal-instituicao-dashboard');
+}
+
+async function salvarInstituicaoDashboard(event) {
+  event.preventDefault();
+  exibirErroModalDashboard('erro-modal-inst-dash', '');
+
+  const nomeFantasia = document.getElementById('dash-inst-fantasia').value.trim();
+  const razaoSocial = document.getElementById('dash-inst-razao').value.trim();
+  const cnpj = document.getElementById('dash-inst-cnpj').value.trim();
+  const tipoUnidade = document.getElementById('dash-inst-tipo').value.trim();
+  const responsavel = document.getElementById('dash-inst-resp').value.trim();
+  const telefone = document.getElementById('dash-inst-tel').value.replace(/\D/g, '');
+  const endereco = document.getElementById('dash-inst-end').value.trim();
+  const statusAtivo = document.getElementById('dash-inst-ativo').checked;
+
+  if (!nomeFantasia) {
+    exibirErroModalDashboard('erro-modal-inst-dash', 'Informe o nome fantasia da instituição.');
+    return;
+  }
+  if (!telefone || telefone.length < 10) {
+    exibirErroModalDashboard('erro-modal-inst-dash', 'Informe um número de WhatsApp válido com DDD (mínimo 10 dígitos).');
+    return;
+  }
+
+  const btn = document.getElementById('btn-salvar-inst-dash');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  try {
+    await executarAcaoEstoqueAws({
+      acao: 'cadastrar_instituicao',
+      nome: nomeFantasia,
+      nome_fantasia: nomeFantasia,
+      razao_social: razaoSocial || nomeFantasia,
+      cnpj,
+      tipo_unidade: tipoUnidade || 'Unidade Parceira',
+      responsavel,
+      telefone,
+      endereco,
+      status_ativo: statusAtivo
+    });
+    fecharModal('modal-instituicao-dashboard');
+    exibirFeedbackDashboard(`Instituição "${nomeFantasia}" cadastrada com sucesso!`, true);
+  } catch (erro) {
+    exibirErroModalDashboard('erro-modal-inst-dash', `Erro ao cadastrar instituição: ${erro.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar Instituição';
+  }
+}
+
 window.atualizarDashboardCompleto = atualizarDashboardCompleto;
 window.alternarSecaoLista = alternarSecaoLista;
+window.abrirModalDoadorDashboard = abrirModalDoadorDashboard;
+window.salvarDoadorDashboard = salvarDoadorDashboard;
+window.abrirModalInstituicaoDashboard = abrirModalInstituicaoDashboard;
+window.salvarInstituicaoDashboard = salvarInstituicaoDashboard;
+window.aplicarMascaraTelefoneDashboard = aplicarMascaraTelefoneDashboard;
